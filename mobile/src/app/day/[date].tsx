@@ -5,7 +5,7 @@ import { useDays, useSetting, useStore } from '../../data/store.tsx';
 import { addDays, longDay, relativeDay, today } from '../../lib/dates.ts';
 import type { DayWeather, Entry } from '../../lib/types.ts';
 import { describe } from '../../lib/weather.ts';
-import { Button, C, Cover, Empty, Header, Icon, IconButton, Input, Title, Txt, type IconName } from '../../ui/kit.tsx';
+import { Button, C, Cover, Empty, Header, Icon, IconButton, Input, RATIO, Title, Txt, type IconName } from '../../ui/kit.tsx';
 
 export const WeatherCard = ({ w, place }: { w: DayWeather; place?: string }) => (
   <View style={{ backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
@@ -54,7 +54,7 @@ export default function DayPage() {
           const o = outfitById.get(e.outfitId);
           return o && (
             <View key={e.id} style={{ gap: 10 }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover outfit={o} size="full" style={{ width: '100%', aspectRatio: 0.95, borderRadius: 18 }} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover outfit={o} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} /></Pressable>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt w={600} size={17} style={{ flex: 1 }}>{o.name || 'Outfit'}</Txt><IconButton name="calendar-remove-outline" label="Remove from this day" onPress={() => remove(e)} /></View>
               <Note entry={e} />
             </View>

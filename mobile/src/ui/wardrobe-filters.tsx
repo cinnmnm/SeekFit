@@ -47,7 +47,7 @@ export function OutfitFilterSheet({ open, onClose, found }: { open: boolean; onC
               const on = f.clothingIds.includes(c.id);
               return (
                 <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name || c.category} accessibilityState={{ selected: on }} onPress={() => set({ ...f, clothingIds: toggle(f.clothingIds, c.id) })}>
-                  <Photo id={c.photoId} style={{ width: 76, height: 96, borderRadius: 12, borderWidth: on ? 3 : 0, borderColor: C.accent }} />
+                  <Photo id={c.photoId} style={{ width: 76, height: 101, borderRadius: 12, borderWidth: on ? 3 : 0, borderColor: C.accent }} />
                   {on && <View style={{ position: 'absolute', top: 6, right: 6 }}><Icon name="check-circle" size={20} color={C.accent} /></View>}
                 </Pressable>
               );

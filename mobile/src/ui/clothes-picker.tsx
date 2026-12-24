@@ -3,7 +3,7 @@ import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data/store.tsx';
 import { filterClothes, noClothingFilter } from '../lib/filters.ts';
-import { Button, C, Chip, Empty, Header, Icon, Input, Photo, toggle, Txt } from './kit.tsx';
+import { Button, C, Chip, Empty, Header, Icon, Input, Photo, RATIO, toggle, Txt } from './kit.tsx';
 
 type Props = { open: boolean; value: string[]; onClose: () => void; onDone: (ids: string[]) => void };
 
@@ -37,7 +37,7 @@ function Picker({ value, onClose, onDone }: Props) {
           const on = ids.includes(c.id);
           return (
             <Pressable accessibilityRole="checkbox" accessibilityLabel={c.name || c.category} accessibilityState={{ checked: on }} onPress={() => setIds((now) => toggle(now, c.id))} style={{ width: '33.333%', padding: 1.5 }}>
-              <Photo id={c.photoId} style={{ width: '100%', aspectRatio: 0.8, opacity: on ? 0.75 : 1 }} />
+              <Photo id={c.photoId} style={{ width: '100%', aspectRatio: RATIO, opacity: on ? 0.75 : 1 }} />
               {on && <View style={{ position: 'absolute', inset: 1.5, borderWidth: 3, borderColor: C.accent, alignItems: 'flex-end', padding: 5 }}><Icon name="check-circle" color={C.accent} /></View>}
             </Pressable>
           );
@@ -46,7 +46,7 @@ function Picker({ value, onClose, onDone }: Props) {
         {!!ids.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {ids.map((id) => clothingById.get(id)).filter((c) => !!c).map((c) => (
-              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Remove ${c.name || c.category}`} onPress={() => setIds((now) => toggle(now, c.id))}><Photo id={c.photoId} style={{ width: 48, height: 58, borderRadius: 9 }} /></Pressable>
+              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Remove ${c.name || c.category}`} onPress={() => setIds((now) => toggle(now, c.id))}><Photo id={c.photoId} style={{ width: 48, height: 64, borderRadius: 9 }} /></Pressable>
             ))}
           </ScrollView>
         )}

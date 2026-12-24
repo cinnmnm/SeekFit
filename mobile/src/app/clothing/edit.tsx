@@ -8,7 +8,7 @@ import { CATEGORIES, COLORS, MATERIALS, SIZES } from '../../lib/catalog.ts';
 import { importPhoto } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
-import { Button, C, Chips, Field, Header, Icon, Input, Photo, Sheet, Txt } from '../../ui/kit.tsx';
+import { Button, C, Chips, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 
 const blank: ClothingInput = { name: '', category: '', size: '', brand: '', price: null, purchaseDate: null, notes: '', status: 'available', photoId: null, colors: [], materials: [], care: [], tags: [] };
@@ -54,7 +54,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
       <Header title={id ? 'Edit clothes' : photoQueue.total > 1 ? `New clothes, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New clothes'} onBack={() => { photoQueue.uris = []; router.back(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={() => setChoosing(true)} style={{ alignSelf: 'center', width: '68%' }}>
-          {uri ? <Image source={{ uri }} contentFit="cover" style={{ width: '100%', aspectRatio: 0.8, borderRadius: 18, backgroundColor: C.tile }} /> : <Photo id={c.photoId} size="full" style={{ width: '100%', aspectRatio: 0.8, borderRadius: 18 }} />}
+          {uri ? <Image source={{ uri }} contentFit="contain" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18, backgroundColor: C.tile }} /> : <Photo id={c.photoId} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />}
           <View style={{ position: 'absolute', right: 10, bottom: 10, width: 42, height: 42, borderRadius: 21, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera-outline" color="#fff" /></View>
         </Pressable>
         <Field label="Category"><Chips single options={CATEGORIES} own="Other" value={c.category ? [c.category] : []} onChange={([v]) => set({ category: v ?? '' })} /></Field>

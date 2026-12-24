@@ -5,7 +5,7 @@ import { useDays, useStore } from '../data/store.tsx';
 import { longDay } from '../lib/dates.ts';
 import { filterOutfits, isWearable, noOutfitFilter } from '../lib/filters.ts';
 import { describe, matchesWeather, temperatureTag } from '../lib/weather.ts';
-import { Button, C, Cover, Empty, Header, Icon, IconButton, Input, Txt, type IconName } from '../ui/kit.tsx';
+import { Button, C, Cover, Empty, Header, Icon, IconButton, Input, RATIO, Txt, type IconName } from '../ui/kit.tsx';
 
 /** Has its own search, so filters set in the Wardrobe never hide outfits here. */
 export default function PickOutfit() {
@@ -45,7 +45,7 @@ export default function PickOutfit() {
             : <Empty icon="magnify" title="Nothing found" text="Try another word." />}
         renderItem={({ item: o }) => (
           <Pressable accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => choose(o.id)} style={{ width: '50%', padding: 5, gap: 5 }}>
-            <Cover outfit={o} style={{ width: '100%', aspectRatio: 0.8, borderRadius: 14 }} />
+            <Cover outfit={o} style={{ width: '100%', aspectRatio: RATIO, borderRadius: 14 }} />
             {!!o.name && <Txt size={14} w={500} numberOfLines={1}>{o.name}</Txt>}
             {!isWearable(o, clothingById) && <Txt size={13} color={C.accent}>Some clothes unavailable</Txt>}
           </Pressable>

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
 import { statusLabel } from '../../lib/catalog.ts';
 import { relativeDay, today } from '../../lib/dates.ts';
-import { Button, C, Chip, Cover, Empty, Field, Header, IconButton, Photo, Title, Txt } from '../../ui/kit.tsx';
+import { Button, C, Chip, Cover, Empty, Field, Header, IconButton, Photo, RATIO, Title, Txt } from '../../ui/kit.tsx';
 import { Fact } from '../clothing/[id].tsx';
 
 export default function OutfitPage() {
@@ -29,7 +29,7 @@ export default function OutfitPage() {
         <IconButton name="trash-can-outline" label="Delete" onPress={remove} />
       </>} />
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
-        <Cover outfit={o} size="full" style={{ width: '100%', aspectRatio: 0.82 }} />
+        <Cover outfit={o} size="full" style={{ width: '100%', aspectRatio: RATIO }} />
         <View style={{ padding: 20, gap: 26 }}>
           <Title>{o.name || 'Outfit'}</Title>
           <View style={{ flexDirection: 'row', gap: 12 }}><Fact value={String(o.worn)} label={o.worn === 1 ? 'time worn' : 'times worn'} /><Fact value={o.lastWorn ? relativeDay(o.lastWorn) : 'Never'} label="last worn" /></View>
@@ -37,7 +37,7 @@ export default function OutfitPage() {
           <Field label="Clothes in this outfit">
             {o.clothingIds.length ? o.clothingIds.map((c) => clothingById.get(c)!).filter(Boolean).map((c) => (
               <Pressable key={c.id} accessibilityRole="button" onPress={() => router.push(`/clothing/${c.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-                <Photo id={c.photoId} style={{ width: 58, height: 70, borderRadius: 12 }} />
+                <Photo id={c.photoId} style={{ width: 57, height: 76, borderRadius: 12 }} />
                 <View style={{ flex: 1 }}><Txt w={600}>{c.name || c.category}</Txt>{c.status !== 'available' ? <Txt size={13} color={C.accent}>{statusLabel(c.status)}</Txt> : !!c.name && <Txt size={13} color={C.soft}>{c.category}</Txt>}</View>
               </Pressable>
             )) : <Txt color={C.soft}>None yet. Edit the outfit to add them.</Txt>}

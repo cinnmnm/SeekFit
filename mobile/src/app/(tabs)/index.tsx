@@ -9,7 +9,7 @@ import { today } from '../../lib/dates.ts';
 import { statusLabel } from '../../lib/catalog.ts';
 import { countFilters, filterClothes, filterOutfits, sortItems } from '../../lib/filters.ts';
 import type { Clothing, Outfit } from '../../lib/types.ts';
-import { Button, C, Cover, Empty, Icon, IconButton, Photo, Sheet, Title, Txt } from '../../ui/kit.tsx';
+import { Button, C, Cover, Empty, Icon, IconButton, Photo, RATIO, Sheet, Title, Txt } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 import { ClothingFilterSheet, OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
 
@@ -162,7 +162,7 @@ export default function Wardrobe() {
 }
 
 const S = StyleSheet.create({
-  tile: { width: '100%', aspectRatio: 0.8 },
+  tile: { width: '100%', aspectRatio: RATIO },
   flag: { position: 'absolute', left: 6, bottom: 6, backgroundColor: '#172226d9', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1 },
   header: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
   status: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },

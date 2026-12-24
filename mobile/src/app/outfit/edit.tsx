@@ -8,7 +8,7 @@ import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts'
 import { importPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
-import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, Sheet, Txt } from '../../ui/kit.tsx';
+import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt } from '../../ui/kit.tsx';
 import { pickPhotos } from '../../ui/pick-photo.ts';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
@@ -43,13 +43,13 @@ export default function EditOutfit() {
     if (date) router.dismissTo({ pathname: '/day/[date]', params: { date } }); else router.back();
   };
   const preview = { ...o, id: '', createdAt: 0, worn: 0, lastWorn: null };
-  const cover = { width: '100%', aspectRatio: 0.8, borderRadius: 18 } as const;
+  const cover = { width: '100%', aspectRatio: RATIO, borderRadius: 18 } as const;
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Outfit photo" onPress={() => setSheet(true)} style={{ alignSelf: 'center', width: '68%' }}>
-          {uri ? <Image source={{ uri }} contentFit="cover" style={cover} /> : <Cover outfit={preview} size="full" style={cover} />}
+          {uri ? <Image source={{ uri }} contentFit="contain" style={[cover, { backgroundColor: C.tile }]} /> : <Cover outfit={preview} size="full" style={cover} />}
           <View style={{ position: 'absolute', right: 10, bottom: 10, width: 42, height: 42, borderRadius: 21, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera-outline" color="#fff" /></View>
         </Pressable>
         {!uri && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}
@@ -57,12 +57,12 @@ export default function EditOutfit() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {o.clothingIds.map((c) => clothingById.get(c)).filter((c) => !!c).map((c) => (
               <View key={c.id}>
-                <Photo id={c.photoId} style={{ width: 72, height: 88, borderRadius: 12 }} />
+                <Photo id={c.photoId} style={{ width: 72, height: 96, borderRadius: 12 }} />
                 <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${c.name || c.category}`} hitSlop={8} onPress={() => set({ clothingIds: o.clothingIds.filter((x) => x !== c.id) })}
                   style={{ position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={14} color="#fff" /></Pressable>
               </View>
             ))}
-            <Pressable accessibilityRole="button" accessibilityLabel="Add clothes" onPress={() => setPicker(true)} style={{ width: 72, height: 88, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.faint, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" color={C.soft} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add clothes" onPress={() => setPicker(true)} style={{ width: 72, height: 96, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.faint, alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" color={C.soft} /></Pressable>
           </View>
         </Field>
         <Field label="Name" hint="optional"><Input value={o.name} onChangeText={(name) => set({ name })} maxLength={60} /></Field>

@@ -12,7 +12,7 @@ const Row = ({ title, items, note }: { title: string; items: Clothing[]; note: (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
       {items.slice(0, 12).map((c) => (
         <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name || c.category} onPress={() => router.push(`/clothing/${c.id}`)} style={{ width: 112, gap: 4 }}>
-          <Photo id={c.photoId} style={{ width: 112, height: 138, borderRadius: 14 }} />
+          <Photo id={c.photoId} style={{ width: 112, height: 149, borderRadius: 14 }} />
           <Txt size={13} w={500} numberOfLines={1}>{c.name || c.category}</Txt><Txt size={12} color={C.soft}>{note(c)}</Txt>
         </Pressable>
       ))}
