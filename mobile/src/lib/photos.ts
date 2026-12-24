@@ -1,0 +1,31 @@
+import { randomUUID } from 'expo-crypto';
+import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+/** Photos live in the app's permanent storage. Only ids are saved, because the full path can change after an update. */
+const dir = (name: string) => {
+  const d = new Directory(Paths.document, name);
+  if (!d.exists) d.create({ intermediates: true });
+  return d;
+};
+
+export type Size = 'full' | 'thumb';
+export const photoUri = (id: string, size: Size = 'thumb') => new File(Paths.document, size === 'full' ? 'photos' : 'thumbs', `${id}.webp`).uri;
+
+const store = async (source: string, max: number, quality: number, target: File) => {
+  const loaded = await ImageManipulator.manipulate(source).renderAsync();
+  const scale = Math.min(1, max / Math.max(loaded.width, loaded.height));
+  const image = scale < 1 ? await ImageManipulator.manipulate(loaded).resize({ width: Math.round(loaded.width * scale) }).renderAsync() : loaded;
+  const saved = await image.saveAsync({ format: SaveFormat.WEBP, compress: quality });
+  await new File(saved.uri).move(target);
+  return { width: image.width, height: image.height };
+};
+
+/** Copies a picked or taken picture into permanent storage, with a small version for the galleries. */
+export const importPhoto = async (uri: string) => {
+  const id = randomUUID();
+  const full = new File(dir('photos'), `${id}.webp`);
+  const size = await store(uri, 2048, 0.88, full);
+  await store(full.uri, 600, 0.8, new File(dir('thumbs'), `${id}.webp`));
+  return { id, ...size };
+};

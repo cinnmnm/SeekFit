@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { createRepo, type Db } from '../src/data/repo.ts';
+import { addDays, daysBetween, monthGrid, relativeDay, toDay } from '../src/lib/dates.ts';
+import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, sortItems } from '../src/lib/filters.ts';
+import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
+import { matchesWeather, temperatureTag, weatherTags } from '../src/lib/weather.ts';
+
+const piece = (name: string, x: Partial<ClothingInput> = {}): ClothingInput =>
+  ({ name, category: 'Tops', size: '', brand: '', price: null, purchaseDate: null, notes: '', status: 'available', photoId: null, colors: [], materials: [], care: [], tags: [], ...x });
+const look = (name: string, clothingIds: string[], x: Partial<OutfitInput> = {}): OutfitInput =>
+  ({ name, notes: '', photoId: null, clothingIds, styles: [], occasions: [], temperatures: [], weathers: [], tags: [], ...x });
+
+const setup = async (day = '2026-06-10') => {
+  const s = new DatabaseSync(':memory:');
+  const db: Db = {
+    execAsync: async (q) => { s.exec(q); },
+    runAsync: async (q, p) => s.prepare(q).run(...p),
+    getAllAsync: async (q, p) => s.prepare(q).all(...p) as any,
+    withTransactionAsync: async (w) => { s.exec('BEGIN'); try { await w(); s.exec('COMMIT'); } catch (e) { s.exec('ROLLBACK'); throw e; } },
+  };
+  let n = 0;
+  const clock = { t: 1, day, now: () => clock.t++, today: () => clock.day };
+  const repo = createRepo(db, () => `id${++n}`, clock);
+  await repo.migrate();
+  return { repo, clock };
+};
+const byId = <T extends { id: string }>(l: T[]) => new Map(l.map((x) => [x.id, x]));
+
+test('days follow the local clock, also just after midnight', () => {
+  assert.equal(toDay(new Date(2026, 5, 10, 0, 30)), '2026-06-10');
+  assert.equal(toDay(new Date(2026, 5, 10, 23, 59)), '2026-06-10');
+});
+test('day arithmetic survives daylight saving and year ends', () => {
+  assert.equal(addDays('2026-03-28', 2), '2026-03-30');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(daysBetween('2026-03-28', '2026-03-30'), 2);
+  assert.equal(relativeDay('2026-06-09', '2026-06-10'), 'Yesterday');
+});
+test('month grid starts on Monday and holds every day once', () => {
+  const g = monthGrid(2026, 5);
+  assert.equal(g[0][0], '2026-06-01');
+  assert.equal(g.flat().filter(Boolean).length, 30);
+  assert.equal(monthGrid(2026, 1).flat().filter(Boolean).length, 28);
+  assert.ok(monthGrid(2026, 7).every((w) => w.length === 7));
+});
+
+test('size S does not match XS', () => {
+  const list = [{ size: 'XS' }, { size: 'S' }].map((x, i) => ({ ...piece('a', x), id: `${i}`, createdAt: i, worn: 0, lastWorn: null }));
+  assert.deepEqual(filterClothes(list, { ...noClothingFilter, sizes: ['S'] }).map((c) => c.size), ['S']);
+});
+
+test('outfits can be found by the clothes in them', async () => {
+  const { repo } = await setup();
+  const [a, b, c] = [await repo.saveClothing(piece('Shirt')), await repo.saveClothing(piece('Jeans')), await repo.saveClothing(piece('Coat', { status: 'wash' }))];
+  await repo.saveOutfit(look('one', [a, b])); await repo.saveOutfit(look('two', [b, c]));
+  const [outfits, clothes] = [await repo.outfits(), byId(await repo.clothes())];
+  const find = (f: object) => filterOutfits(outfits, { ...noOutfitFilter, ...f }, clothes).map((o) => o.name).sort();
+  assert.deepEqual(find({ clothingIds: [b] }), ['one', 'two']);
+  assert.deepEqual(find({ clothingIds: [a, b] }), ['one']);
+  assert.deepEqual(find({ clothingIds: [a, c] }), []);
+  assert.deepEqual(find({ clothingIds: [a, c], match: 'any' }), ['one', 'two']);
+  assert.deepEqual(find({ text: 'coat' }), ['two']);
+  assert.deepEqual(find({ onlyAvailable: true }), ['one']);
+});
+
+test('wear counts ignore the future, removed entries and doubles on one day', async () => {
+  const { repo, clock } = await setup();
+  const shirt = await repo.saveClothing(piece('Shirt'));
+  const [x, y] = [await repo.saveOutfit(look('x', [shirt])), await repo.saveOutfit(look('y', [shirt]))];
+  await repo.addEntry('2026-06-01', x); await repo.addEntry('2026-06-10', x); await repo.addEntry('2026-06-10', y); await repo.addEntry('2026-06-11', x);
+  assert.equal(await repo.addEntry('2026-06-10', x), (await repo.entries('2026-06-10', '2026-06-10'))[0].id);
+  const get = async () => (await repo.clothes())[0];
+  assert.deepEqual([(await get()).worn, (await get()).lastWorn], [2, '2026-06-10']);
+  clock.day = '2026-06-11';
+  assert.equal((await get()).worn, 3);
+  await repo.removeEntry((await repo.entries('2026-06-01', '2026-06-01'))[0].id);
+  assert.equal((await get()).worn, 2);
+  assert.equal(sortItems(await repo.outfits(), 'most')[0].name, 'x');
+});
+
+test('an edited outfit is the same everywhere, a deleted one leaves the calendar, undo restores all', async () => {
+  const { repo } = await setup();
+  const shirt = await repo.saveClothing(piece('Shirt', { colors: ['Blue', 'White'], care: ['Iron'] }));
+  const o = await repo.saveOutfit(look('old', [shirt], { styles: ['Casual'] }));
+  await repo.addEntry('2026-06-09', o);
+  await repo.saveOutfit(look('new', [shirt]), o);
+  const [entry] = await repo.entries('2026-06-01', '2026-06-30');
+  const now = byId(await repo.outfits()).get(entry.outfitId)!;
+  assert.deepEqual([now.name, now.styles, now.worn], ['new', [], 1]);
+  assert.deepEqual((await repo.clothes())[0].colors, ['Blue', 'White']);
+  await repo.deleteClothing(shirt);
+  assert.deepEqual((await repo.outfits())[0].clothingIds, []);
+  await repo.restoreClothing(shirt);
+  assert.deepEqual((await repo.outfits())[0].clothingIds, [shirt]);
+  await repo.deleteOutfit(o);
+  assert.equal((await repo.entries('2026-06-01', '2026-06-30')).length, 0);
+  await repo.restoreOutfit(o);
+  assert.equal((await repo.entries('2026-06-01', '2026-06-30')).length, 1);
+});
+
+test('a failed save changes nothing, reports the error, and later saves still work', async () => {
+  const { repo } = await setup();
+  await assert.rejects(repo.saveOutfit(look('broken', ['missing'])));
+  assert.equal((await repo.outfits()).length, 0);
+  await Promise.all([1, 2, 3, 4].map((i) => repo.saveClothing(piece(`p${i}`))));
+  assert.equal((await repo.clothes()).length, 4);
+});
+
+test('running the database setup twice is harmless', async () => {
+  const { repo } = await setup();
+  await repo.saveClothing(piece('Shirt'));
+  await repo.migrate();
+  assert.equal((await repo.clothes()).length, 1);
+});
+
+const day = (x: Partial<DayWeather>): DayWeather => ({ date: '2026-06-10', code: 0, tMin: 5, tMax: 18, rain: 0, wind: 10, ...x });
+test('weather switch', () => {
+  assert.equal(temperatureTag(9.6), 'Cool');
+  assert.equal(temperatureTag(-0.4), 'Cold');
+  assert.equal(temperatureTag(-5), 'Freezing');
+  assert.deepEqual(weatherTags(day({ code: 63, wind: 45 })), ['Rain', 'Wind']);
+  const mild = { temperatures: ['Mild'], weathers: [] as string[] };
+  assert.ok(matchesWeather(mild, day({})));
+  assert.ok(!matchesWeather(mild, day({ tMax: 8 })));
+  assert.ok(!matchesWeather({ ...mild, weathers: ['Rain'] }, day({})));
+  assert.ok(matchesWeather({ ...mild, weathers: ['Rain', 'Cloudy'] }, day({ code: 61 })));
+  assert.ok(!matchesWeather({ temperatures: [], weathers: [] }, day({})));
+});

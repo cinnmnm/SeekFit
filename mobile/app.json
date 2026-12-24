@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "SeekFit",
+    "slug": "seekfit",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.cinnmnm.seekfit",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#172226"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-image",
+      "expo-font",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo.png",
+          "imageWidth": 160,
+          "backgroundColor": "#F7F6F3"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false
+        }
+      ],
+      "expo-location"
+    ],
+    "scheme": "seekfit",
+    "platforms": [
+      "android"
+    ],
+    "backgroundColor": "#F7F6F3",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
