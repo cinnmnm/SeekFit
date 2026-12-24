@@ -19,8 +19,13 @@ export const phonePlace = async (): Promise<Place> => {
   return { name: name ?? 'Your location', lat, lon, phone: true };
 };
 
+/** The system's own message for a missing connection is technical, so it is replaced. */
+const get = async (url: string) => {
+  try { return await fetch(url); } catch { throw new Error('No internet connection. Please try again when you are online.'); }
+};
+
 export const searchCity = async (text: string): Promise<(Place & { detail: string })[]> => {
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&name=${encodeURIComponent(text.trim())}`);
+  const r = await get(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&name=${encodeURIComponent(text.trim())}`);
   if (!r.ok) throw new Error('City search is not available right now.');
   const { results = [] } = await r.json();
   return results.map((c: any) => ({ name: c.name, detail: [c.admin1, c.country].filter(Boolean).join(', '), lat: coarse(c.latitude), lon: coarse(c.longitude), phone: false }));
@@ -43,7 +48,7 @@ export const refreshWeather = async (repo: Repo, force = false): Promise<boolean
   if (place.phone && (await Location.getForegroundPermissionsAsync()).granted) place = await phonePlace().catch(() => place!);
 
   const past = MAX_PAST;
-  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+  const r = await get(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&past_days=${past}&forecast_days=16&timezone=auto`);
   if (!r.ok) throw new Error('Weather is not available right now.');
   const { daily: d } = await r.json();

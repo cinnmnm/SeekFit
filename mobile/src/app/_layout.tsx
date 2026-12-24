@@ -5,13 +5,16 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createRepo } from '../data/repo.ts';
 import { StoreProvider } from '../data/store.tsx';
 import { C, ToastBar } from '../ui/kit.tsx';
+
+// Kept outside the component: a new function on every render would make the provider reopen the database.
+const prepare = (db: SQLiteDatabase) => createRepo(db, () => '').migrate();
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -22,7 +25,7 @@ export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar style="dark" />
-      <SQLiteProvider databaseName="seekfit.db" onInit={(db) => createRepo(db, () => '').migrate()}>
+      <SQLiteProvider databaseName="seekfit.db" onInit={prepare}>
         <StoreProvider onReady={ready}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />
           <ToastBar />
