@@ -2,6 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
+import { COLORS } from '../lib/catalog.ts';
 import { today } from '../lib/dates.ts';
 import { noClothingFilter, noOutfitFilter, type ClothingFilter, type OutfitFilter, type Sort } from '../lib/filters.ts';
 import { refreshWeather } from '../lib/forecast.ts';
@@ -111,4 +112,19 @@ export function useDays(from: string, to: string) {
 export function useSetting(key: string, fallback: string): [string, (v: string) => void] {
   const { settings, change } = useStore();
   return [settings[key] ?? fallback, (v) => void change((r) => r.setSetting(key, v))];
+}
+
+/** The built-in colours together with the person's own ones, as name and hex value. */
+export function useColors() {
+  const { settings, change } = useStore();
+  const saved = settings.colors;
+  const custom = useMemo<Record<string, string>>(() => JSON.parse(saved ?? '{}'), [saved]);
+  const colors = useMemo(() => ({ ...COLORS, ...custom }), [custom]);
+  const write = (next: Record<string, string>) => change((r) => r.setSetting('colors', JSON.stringify(next)).then(() => true));
+  return {
+    colors, custom,
+    save: (name: string, hex: string) => write({ ...custom, [name]: hex }),
+    /** Clothes keep the name of a removed colour. */
+    remove: (name: string) => write(Object.fromEntries(Object.entries(custom).filter(([n]) => n !== name))),
+  };
 }

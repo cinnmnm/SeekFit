@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
-import { useStore } from '../data/store.tsx';
-import { CATEGORIES, COLORS, OCCASIONS, STATUSES, STYLES, TEMPERATURES, WEATHERS } from '../lib/catalog.ts';
+import { useColors, useStore } from '../data/store.tsx';
+import { CATEGORIES, OCCASIONS, STATUSES, STYLES, TEMPERATURES, WEATHERS } from '../lib/catalog.ts';
 import { noClothingFilter, noOutfitFilter, type Sort } from '../lib/filters.ts';
 import { Button, C, Chips, Field, Icon, Photo, Sheet, toggle, Txt } from './kit.tsx';
 
@@ -16,16 +16,17 @@ const SortField = () => {
 
 export function ClothingFilterSheet({ open, onClose, found }: { open: boolean; onClose: () => void; found: number }) {
   const { clothes, clothingFilter: f, setClothingFilter: set } = useStore();
+  const { colors } = useColors();
   const o = useMemo(() => ({
-    categories: used(CATEGORIES, clothes.map((c) => c.category)), colors: used(Object.keys(COLORS), clothes.flatMap((c) => c.colors)),
+    categories: used(CATEGORIES, clothes.map((c) => c.category)), colors: used(Object.keys(colors), clothes.flatMap((c) => c.colors)),
     materials: used([], clothes.flatMap((c) => c.materials)), sizes: used(['XS', 'S', 'M', 'L', 'XL', 'XXL'], clothes.map((c) => c.size)), tags: used([], clothes.flatMap((c) => c.tags)),
-  }), [clothes]);
+  }), [clothes, colors]);
   const label = (v: string) => STATUSES.find((s) => s.value === v)!.label;
   return (
     <Sheet open={open} onClose={onClose} title="Filter clothes" footer={<><Button kind="plain" label="Clear" onPress={() => set({ ...noClothingFilter, text: f.text })} /><Button style={{ flex: 1 }} label={`Show ${found}`} onPress={onClose} /></>}>
       <SortField />
       {!!o.categories.length && <Field label="Category"><Chips options={o.categories} value={f.categories} onChange={(categories) => set({ ...f, categories })} /></Field>}
-      {!!o.colors.length && <Field label="Colour"><Chips options={o.colors} dots={COLORS} value={f.colors} onChange={(colors) => set({ ...f, colors })} /></Field>}
+      {!!o.colors.length && <Field label="Colour"><Chips options={o.colors} dots={colors} value={f.colors} onChange={(colors) => set({ ...f, colors })} /></Field>}
       {!!o.sizes.length && <Field label="Size"><Chips options={o.sizes} value={f.sizes} onChange={(sizes) => set({ ...f, sizes })} /></Field>}
       {!!o.materials.length && <Field label="Material"><Chips options={o.materials} value={f.materials} onChange={(materials) => set({ ...f, materials })} /></Field>}
       <Field label="Status"><Chips options={STATUSES.map((s) => s.label)} value={f.statuses.map(label)} onChange={(v) => set({ ...f, statuses: STATUSES.filter((s) => v.includes(s.label)).map((s) => s.value) })} /></Field>

@@ -3,10 +3,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
-import { CATEGORIES, COLORS, MATERIALS, SIZES } from '../../lib/catalog.ts';
-import { importPhoto } from '../../lib/photos.ts';
+import { CATEGORIES, MATERIALS, SIZES } from '../../lib/catalog.ts';
+import { importPhoto, photoUri } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
+import { ColorField } from '../../ui/color-field.tsx';
 import { Button, C, Chips, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 
@@ -58,7 +59,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
         </Pressable>
         <Field label="Category"><Chips single options={CATEGORIES} own="Other" value={c.category ? [c.category] : []} onChange={([v]) => set({ category: v ?? '' })} /></Field>
         <Field label="Name" hint="optional"><Input value={c.name} onChangeText={(name) => set({ name })} placeholder="For example, blue linen shirt" maxLength={60} /></Field>
-        <Field label="Colour"><Chips options={Object.keys(COLORS)} dots={COLORS} value={c.colors} onChange={(colors) => set({ colors })} /></Field>
+        <ColorField value={c.colors} onChange={(colors) => set({ colors })} photo={uri ?? (c.photoId && photoUri(c.photoId, 'full'))} />
         <Field label="Size"><Chips single options={SIZES} own="Other size" value={c.size ? [c.size] : []} onChange={([v]) => set({ size: v ?? '' })} /></Field>
         <Field label="Material"><Chips options={MATERIALS} own="Other" value={c.materials} onChange={(materials) => set({ materials })} /></Field>
         <Field label="Your tags"><Chips options={ownTags} own="New tag" value={c.tags} onChange={(tags) => set({ tags })} /></Field>

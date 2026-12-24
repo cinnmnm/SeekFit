@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
+import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, monthGrid, relativeDay, toDay } from '../src/lib/dates.ts';
 import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, sortItems } from '../src/lib/filters.ts';
+import { decodePng, pixelAt } from '../src/lib/png.ts';
 import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
 import { matchesWeather, temperatureTag, weatherTags } from '../src/lib/weather.ts';
 
@@ -127,4 +130,38 @@ test('weather switch', () => {
   assert.ok(!matchesWeather({ ...mild, weathers: ['Rain'] }, day({})));
   assert.ok(matchesWeather({ ...mild, weathers: ['Rain', 'Cloudy'] }, day({ code: 61 })));
   assert.ok(!matchesWeather({ temperatures: [], weathers: [] }, day({})));
+});
+
+test('hex values are read in every usual form, and wrong ones refused', () => {
+  assert.equal(parseHex(' #7B2D4B '), '#7b2d4b');
+  assert.equal(parseHex('7b2d4b'), '#7b2d4b');
+  assert.equal(parseHex('#abc'), '#aabbcc');
+  for (const bad of ['', '#', '#12', '#12345', 'red', '#gggggg', '#7b2d4b00']) assert.equal(parseHex(bad), null, bad);
+});
+
+test('the colour picker returns the same colour it was given', () => {
+  for (const c of ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#7b2d4b', '#808080', '#123456', '#fedcba', '#eac53f']) assert.equal(hsvToHex(hexToHsv(c)), c);
+});
+
+test('colours are read from a picture at the right place, with every PNG filter', () => {
+  const width = 7, height = 10;
+  for (const channels of [3, 4] as const) {
+    const px = (x: number, y: number, c: number) => (x < 0 || y < 0 ? 0 : c === 3 ? 255 : (x * 37 + y * 91 + c * 53) % 256);
+    const raw: number[] = [];
+    for (let y = 0; y < height; y++) {
+      const f = y % 5;
+      raw.push(f);
+      for (let x = 0; x < width; x++) for (let c = 0; c < channels; c++) {
+        const a = px(x - 1, y, c), b = px(x, y - 1, c), d = x && y ? px(x - 1, y - 1, c) : 0, p = a + b - d;
+        const near = [a, b, d].reduce((best, v) => (Math.abs(p - v) < Math.abs(p - best) ? v : best), a);
+        raw.push((px(x, y, c) - [0, a, b, (a + b) >> 1, near][f] + 512) % 256);
+      }
+    }
+    const chunk = (type: string, body: Uint8Array) => { const size = Buffer.alloc(4); size.writeUInt32BE(body.length); return Buffer.concat([size, Buffer.from(type), body, Buffer.alloc(4)]); };
+    const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = channels === 3 ? 2 : 6;
+    const z = deflateSync(Buffer.from(raw));
+    const image = decodePng(new Uint8Array(Buffer.concat([Buffer.alloc(8), chunk('IHDR', head), chunk('IDAT', z.subarray(0, 20)), chunk('IDAT', z.subarray(20)), chunk('IEND', Buffer.alloc(0))])));
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) assert.deepEqual(pixelAt(image, (x + 0.5) / width, (y + 0.5) / height), [0, 1, 2].map((c) => px(x, y, c)));
+    assert.deepEqual(pixelAt(image, 1, 1), [0, 1, 2].map((c) => px(width - 1, height - 1, c)));
+  }
 });
