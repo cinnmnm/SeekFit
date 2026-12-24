@@ -2,13 +2,12 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../../data/store.tsx';
 import { CATEGORIES, COLORS, MATERIALS, SIZES } from '../../lib/catalog.ts';
 import { importPhoto } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
-import { Button, C, Chips, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt } from '../../ui/kit.tsx';
+import { Button, C, Chips, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 
 const blank: ClothingInput = { name: '', category: '', size: '', brand: '', price: null, purchaseDate: null, notes: '', status: 'available', photoId: null, colors: [], materials: [], care: [], tags: [] };
@@ -22,7 +21,7 @@ export default function EditClothing() {
 
 function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const { clothingById, clothes, change } = useStore();
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset();
   const old = id ? clothingById.get(id) : undefined;
   const [c, setC] = useState<ClothingInput>(old ?? blank);
   const [uri, setUri] = useState<string | null>(id ? null : photoQueue.uris[0] ?? null);
@@ -70,7 +69,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
         <Field label="Notes"><Input multiline value={c.notes} onChangeText={(notes) => set({ notes })} /></Field>
         <CarePicker value={c.care} onChange={(care) => set({ care })} />
       </ScrollView>
-      <View style={{ padding: 14, paddingBottom: insets.bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
+      <View style={{ padding: 14, paddingBottom: bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
         <Button disabled={busy || !!missing} label={busy ? 'Saving…' : missing ?? (left > 1 ? 'Save and next' : 'Save')} onPress={save} />
       </View>
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="Photo">

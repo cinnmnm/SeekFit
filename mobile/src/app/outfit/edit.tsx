@@ -2,13 +2,12 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../../data/store.tsx';
 import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts';
 import { importPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
-import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt } from '../../ui/kit.tsx';
+import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { pickPhotos } from '../../ui/pick-photo.ts';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
@@ -17,7 +16,7 @@ const blank: OutfitInput = { name: '', notes: '', photoId: null, clothingIds: []
 export default function EditOutfit() {
   const { id, copy, date } = useLocalSearchParams<{ id?: string; copy?: string; date?: string }>();
   const { outfitById, clothingById, outfits, change } = useStore();
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset();
   const source = outfitById.get(id ?? copy ?? '');
   const [o, setO] = useState<OutfitInput>(source ? (copy ? { ...source, photoId: null, name: source.name && `${source.name} copy` } : source) : blank);
   const [uri, setUri] = useState<string | null>(null);
@@ -73,7 +72,7 @@ export default function EditOutfit() {
         <Field label="Your tags"><Chips options={own('tags', [])} own="New tag" value={o.tags} onChange={(tags) => set({ tags })} /></Field>
         <Field label="Notes"><Input multiline value={o.notes} onChangeText={(notes) => set({ notes })} /></Field>
       </ScrollView>
-      <View style={{ padding: 14, paddingBottom: insets.bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
+      <View style={{ padding: 14, paddingBottom: bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
         <Button disabled={busy || !ready} label={busy ? 'Saving…' : ready ? 'Save' : 'Add clothes or a photo'} onPress={save} />
       </View>
       <ClothesPicker open={picker} value={o.clothingIds} onClose={() => setPicker(false)} onDone={(clothingIds) => set({ clothingIds })} />

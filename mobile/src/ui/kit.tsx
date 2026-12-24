@@ -1,7 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data/store.tsx';
 import { photoUri, type Size } from '../lib/photos.ts';
@@ -106,19 +107,33 @@ export const Field = ({ label, children, hint }: { label: string; children: Reac
 );
 export const Input = (p: ComponentProps<typeof TextInput>) => <TextInput placeholderTextColor={C.faint} {...p} style={[S.input, p.multiline && { minHeight: 84, textAlignVertical: 'top' }, p.style]} />;
 
+/** The bottom inset for use inside KeyboardAvoidingView. With the keyboard open, Android counts it as part of the inset, which would make room for it twice. */
+export const useBottomInset = () => { const { bottom } = useSafeAreaInsets(); return bottom > 100 ? 0 : bottom; };
+
+/** The background fades while the panel slides. The system's own slide would move both together. */
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const bottom = useBottomInset();
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(open ? 1 : 0, { duration: open ? 280 : 200, easing: Easing.out(Easing.cubic) }, (finished) => {
+      if (finished && !open) runOnJS(setShown)(false);
+    });
+  }, [open, progress]);
+  const dim = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: `${(1 - progress.value) * 100}%` }] }));
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: '#17222655' }]} onPress={onClose} />
-        <View style={[S.sheet, { paddingBottom: insets.bottom + 14 }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#17222680' }, dim]}><Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} /></Animated.View>
+        <Animated.View style={[S.sheet, { paddingBottom: bottom + 14 }, slide]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 8 }}>
             <Title size={21}>{title}</Title><IconButton name="close" label="Close" onPress={onClose} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 22 }}>{children}</ScrollView>
           {footer && <View style={{ paddingHorizontal: 20, paddingTop: 10, flexDirection: 'row', gap: 10 }}>{footer}</View>}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
