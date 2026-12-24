@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data/store.tsx';
-import { filterClothes, noClothingFilter } from '../lib/filters.ts';
-import { Button, C, Chip, Empty, Header, Icon, Input, Photo, RATIO, toggle, Txt } from './kit.tsx';
+import { countFilters, filterClothes, noClothingFilter, sortItems } from '../lib/filters.ts';
+import type { Clothing } from '../lib/types.ts';
+import { ClothingFilterSheet } from './clothing-filter.tsx';
+import { Button, C, Chip, Empty, Header, Icon, IconButton, Input, Photo, RATIO, toggle, Txt } from './kit.tsx';
 
-type Props = { open: boolean; value: string[]; onClose: () => void; onDone: (ids: string[]) => void };
+type Props = { open: boolean; value: string[]; onClose: () => void; onDone: (ids: string[]) => void; title?: string; /** All clothes when left out. */ items?: Clothing[] };
 
 export const ClothesPicker = (p: Props) => (
   <Modal visible={p.open} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
@@ -13,22 +15,24 @@ export const ClothesPicker = (p: Props) => (
   </Modal>
 );
 
-function Picker({ value, onClose, onDone }: Props) {
-  const { clothes, clothingById } = useStore();
+function Picker({ value, onClose, onDone, title = 'Choose clothes', items }: Props) {
+  const { clothes: all, clothingById, sort } = useStore();
+  const clothes = items ?? all;
   const { bottom } = useSafeAreaInsets();
   const [ids, setIds] = useState(value);
-  const [text, setText] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [filter, setFilter] = useState(noClothingFilter);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const only = (categories: string[]) => setFilter({ ...filter, categories });
   const categories = useMemo(() => [...new Set(clothes.map((c) => c.category))].sort(), [clothes]);
-  const shown = useMemo(() => filterClothes(clothes, { ...noClothingFilter, text, categories: category ? [category] : [] }), [clothes, text, category]);
+  const shown = useMemo(() => sortItems(filterClothes(clothes, filter), sort), [clothes, filter, sort]);
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title="Choose clothes" onBack={onClose} />
+      <Header title={title} onBack={onClose} right={<IconButton name="tune-variant" label="Filter and sort clothes" badge={countFilters(filter)} onPress={() => setFilterOpen(true)} />} />
       <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 10 }}>
-        <Input value={text} onChangeText={setText} placeholder="Search by name, colour, tag…" />
+        <Input value={filter.text} onChangeText={(text) => setFilter({ ...filter, text })} placeholder="Search by name, colour, tag…" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-          <Chip label="All" on={!category} onPress={() => setCategory(null)} />
-          {categories.map((c) => <Chip key={c} label={c} on={category === c} onPress={() => setCategory(category === c ? null : c)} />)}
+          <Chip label="All" on={!filter.categories.length} onPress={() => only([])} />
+          {categories.map((c) => <Chip key={c} label={c} on={filter.categories.includes(c)} onPress={() => only(filter.categories.includes(c) ? [] : [c])} />)}
         </ScrollView>
       </View>
       <FlatList data={shown} numColumns={3} keyExtractor={(c) => c.id} extraData={ids} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}
@@ -52,6 +56,7 @@ function Picker({ value, onClose, onDone }: Props) {
         )}
         <Button label={ids.length ? `Use ${ids.length} ${ids.length === 1 ? 'piece' : 'pieces'}` : 'Done'} onPress={() => { onDone(ids); onClose(); }} />
       </View>
+      <ClothingFilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} found={shown.length} control={{ filter, set: setFilter }} />
     </View>
   );
 }

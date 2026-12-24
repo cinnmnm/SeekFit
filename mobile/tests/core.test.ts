@@ -5,7 +5,7 @@ import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, monthGrid, relativeDay, toDay } from '../src/lib/dates.ts';
-import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, sortItems } from '../src/lib/filters.ts';
+import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, recentFirst, sortItems } from '../src/lib/filters.ts';
 import { decodePng, pixelAt } from '../src/lib/png.ts';
 import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
 import { matchesWeather, temperatureTag, weatherTags } from '../src/lib/weather.ts';
@@ -164,4 +164,13 @@ test('colours are read from a picture at the right place, with every PNG filter'
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) assert.deepEqual(pixelAt(image, (x + 0.5) / width, (y + 0.5) / height), [0, 1, 2].map((c) => px(x, y, c)));
     assert.deepEqual(pixelAt(image, 1, 1), [0, 1, 2].map((c) => px(width - 1, height - 1, c)));
   }
+});
+
+test('the clothes row puts chosen and recently searched clothes first and never hides a chosen one', () => {
+  const items = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+  const row = (first: string[], recent: string[], chosen: string[]) => recentFirst(items, first, recent, chosen, 3).map((c) => c.id).join('');
+  assert.equal(row([], [], []), 'abc');
+  assert.equal(row([], ['d', 'gone', 'b'], []), 'dba');
+  assert.equal(row(['e'], ['d', 'e'], ['e']), 'eda');
+  assert.equal(row([], ['d'], ['e', 'a']), 'edab');
 });

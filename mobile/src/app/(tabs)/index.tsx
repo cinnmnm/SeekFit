@@ -11,7 +11,8 @@ import { countFilters, filterClothes, filterOutfits, sortItems } from '../../lib
 import type { Clothing, Outfit } from '../../lib/types.ts';
 import { Button, C, Cover, Empty, Icon, IconButton, Photo, RATIO, Sheet, Title, Txt } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
-import { ClothingFilterSheet, OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
+import { ClothingFilterSheet } from '../../ui/clothing-filter.tsx';
+import { OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
 
 /*
  * Like an Instagram profile: the header scrolls away, the Clothes | Outfits bar stays, and each list keeps its own place.

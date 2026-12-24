@@ -1,50 +1,42 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
-import { useColors, useStore } from '../data/store.tsx';
-import { CATEGORIES, OCCASIONS, STATUSES, STYLES, TEMPERATURES, WEATHERS } from '../lib/catalog.ts';
-import { noClothingFilter, noOutfitFilter, type Sort } from '../lib/filters.ts';
+import { useSetting, useStore } from '../data/store.tsx';
+import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../lib/catalog.ts';
+import { noOutfitFilter, recentFirst } from '../lib/filters.ts';
+import { ClothesPicker } from './clothes-picker.tsx';
+import { SortField, used } from './clothing-filter.tsx';
 import { Button, C, Chips, Field, Icon, Photo, Sheet, toggle, Txt } from './kit.tsx';
 
-const SORTS: Record<Sort, string> = { newest: 'Newest', most: 'Most worn', least: 'Least worn', recent: 'Last worn' };
-const used = (base: string[], values: string[]) => [...base.filter((b) => values.includes(b)), ...new Set(values.filter((v) => v && !base.includes(v)))];
 export const TEMP_HINTS = Object.fromEntries(TEMPERATURES.map((t) => [t.label, t.hint]));
 
-const SortField = () => {
-  const { sort, setSort } = useStore();
-  return <Field label="Sort by"><Chips single options={Object.values(SORTS)} value={[SORTS[sort]]} onChange={([v]) => v && setSort((Object.keys(SORTS) as Sort[]).find((k) => SORTS[k] === v)!)} /></Field>;
-};
-
-export function ClothingFilterSheet({ open, onClose, found }: { open: boolean; onClose: () => void; found: number }) {
-  const { clothes, clothingFilter: f, setClothingFilter: set } = useStore();
-  const { colors } = useColors();
-  const o = useMemo(() => ({
-    categories: used(CATEGORIES, clothes.map((c) => c.category)), colors: used(Object.keys(colors), clothes.flatMap((c) => c.colors)),
-    materials: used([], clothes.flatMap((c) => c.materials)), sizes: used(['XS', 'S', 'M', 'L', 'XL', 'XXL'], clothes.map((c) => c.size)), tags: used([], clothes.flatMap((c) => c.tags)),
-  }), [clothes, colors]);
-  const label = (v: string) => STATUSES.find((s) => s.value === v)!.label;
-  return (
-    <Sheet open={open} onClose={onClose} title="Filter clothes" footer={<><Button kind="plain" label="Clear" onPress={() => set({ ...noClothingFilter, text: f.text })} /><Button style={{ flex: 1 }} label={`Show ${found}`} onPress={onClose} /></>}>
-      <SortField />
-      {!!o.categories.length && <Field label="Category"><Chips options={o.categories} value={f.categories} onChange={(categories) => set({ ...f, categories })} /></Field>}
-      {!!o.colors.length && <Field label="Colour"><Chips options={o.colors} dots={colors} value={f.colors} onChange={(colors) => set({ ...f, colors })} /></Field>}
-      {!!o.sizes.length && <Field label="Size"><Chips options={o.sizes} value={f.sizes} onChange={(sizes) => set({ ...f, sizes })} /></Field>}
-      {!!o.materials.length && <Field label="Material"><Chips options={o.materials} value={f.materials} onChange={(materials) => set({ ...f, materials })} /></Field>}
-      <Field label="Status"><Chips options={STATUSES.map((s) => s.label)} value={f.statuses.map(label)} onChange={(v) => set({ ...f, statuses: STATUSES.filter((s) => v.includes(s.label)).map((s) => s.value) })} /></Field>
-      {!!o.tags.length && <Field label="Your tags"><Chips options={o.tags} value={f.tags} onChange={(tags) => set({ ...f, tags })} /></Field>}
-    </Sheet>
-  );
-}
-
 export function OutfitFilterSheet({ open, onClose, found }: { open: boolean; onClose: () => void; found: number }) {
-  const { clothes, outfits, outfitFilter: f, setOutfitFilter: set } = useStore();
+  const { clothes, outfits, outfitFilter: f, setOutfitFilter: set, change } = useStore();
+  const [saved] = useSetting('searchedClothes', '[]');
+  const [browsing, setBrowsing] = useState(false);
   const inOutfits = useMemo(() => { const ids = new Set(outfits.flatMap((o) => o.clothingIds)); return clothes.filter((c) => ids.has(c.id)); }, [clothes, outfits]);
+  const recent = useMemo<string[]>(() => JSON.parse(saved), [saved]);
+  // The order is only worked out when the panel opens, so nothing moves under the finger.
+  const start = useRef<string[]>([]);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) start.current = f.clothingIds;
+  wasOpen.current = open;
+  const row = recentFirst(inOutfits, start.current, recent, f.clothingIds, 15);
+  const close = () => {
+    const next = [...new Set([...f.clothingIds, ...recent])].slice(0, 15);
+    if (f.clothingIds.length && next.join() !== recent.join()) void change((r) => r.setSetting('searchedClothes', JSON.stringify(next)));
+    onClose();
+  };
   const own = (k: 'styles' | 'occasions' | 'tags', base: string[]) => used(base, outfits.flatMap((o) => o[k]));
   return (
-    <Sheet open={open} onClose={onClose} title="Filter outfits" footer={<><Button kind="plain" label="Clear" onPress={() => set({ ...noOutfitFilter, text: f.text })} /><Button style={{ flex: 1 }} label={`Show ${found}`} onPress={onClose} /></>}>
+    <Sheet open={open} onClose={close} title="Filter outfits" footer={<><Button kind="plain" label="Clear" onPress={() => set({ ...noOutfitFilter, text: f.text })} /><Button style={{ flex: 1 }} label={`Show ${found}`} onPress={close} /></>}>
       {!!inOutfits.length && (
-        <Field label="Contains these clothes">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -20, paddingHorizontal: 20 }}>
-            {inOutfits.map((c) => {
+        <View style={{ gap: 9 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Txt w={600}>Contains these clothes</Txt>
+            <Pressable accessibilityRole="button" hitSlop={14} onPress={() => setBrowsing(true)}><Txt w={600} color={C.accent}>See all {inOutfits.length}</Txt></Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }} style={{ marginHorizontal: -20 }}>
+            {row.map((c) => {
               const on = f.clothingIds.includes(c.id);
               return (
                 <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name || c.category} accessibilityState={{ selected: on }} onPress={() => set({ ...f, clothingIds: toggle(f.clothingIds, c.id) })}>
@@ -55,7 +47,8 @@ export function OutfitFilterSheet({ open, onClose, found }: { open: boolean; onC
             })}
           </ScrollView>
           {f.clothingIds.length > 1 && <Chips single options={['All of them', 'Any of them']} value={[f.match === 'all' ? 'All of them' : 'Any of them']} onChange={([v]) => v && set({ ...f, match: v === 'All of them' ? 'all' : 'any' })} />}
-        </Field>
+          <ClothesPicker open={browsing} title="Outfits with these clothes" items={inOutfits} value={f.clothingIds} onClose={() => setBrowsing(false)} onDone={(clothingIds) => set({ ...f, clothingIds })} />
+        </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Txt w={600} style={{ flex: 1 }}>Only with available clothes</Txt>

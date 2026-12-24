@@ -47,3 +47,10 @@ export const sortItems = <T extends { createdAt: number; worn: number; lastWorn:
 
 export const countFilters = (f: ClothingFilter | OutfitFilter) =>
   Object.entries(f).reduce((n, [k, v]) => n + (k === 'text' || k === 'match' ? 0 : Array.isArray(v) ? v.length : v ? 1 : 0), 0);
+
+/** A short row of clothes: the chosen ones, then the last searched, then the rest. Nothing chosen is ever left out. */
+export const recentFirst = <T extends { id: string }>(items: T[], first: string[], recent: string[], chosen: string[], max: number): T[] => {
+  const byId = new Map(items.map((c) => [c.id, c]));
+  const row = [...new Set([...first, ...recent, ...items.map((c) => c.id)])].filter((id) => byId.has(id)).slice(0, max);
+  return [...chosen.filter((id) => byId.has(id) && !row.includes(id)), ...row].map((id) => byId.get(id)!);
+};
