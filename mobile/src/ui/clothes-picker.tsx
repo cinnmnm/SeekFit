@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useStore } from '../data/store.tsx';
 import { countFilters, filterClothes, noClothingFilter, sortItems } from '../lib/filters.ts';
 import type { Clothing } from '../lib/types.ts';
 import { ClothingFilterSheet } from './clothing-filter.tsx';
-import { Button, C, Chip, Empty, Header, Icon, IconButton, Input, Photo, RATIO, toggle, Txt } from './kit.tsx';
+import { Button, C, Chip, Empty, Header, Icon, IconButton, Input, Photo, RATIO, toggle, Txt, useBottomInset } from './kit.tsx';
 
 type Props = { open: boolean; value: string[]; onClose: () => void; onDone: (ids: string[]) => void; title?: string; /** All clothes when left out. */ items?: Clothing[] };
 
@@ -18,7 +18,7 @@ export const ClothesPicker = (p: Props) => (
 function Picker({ value, onClose, onDone, title = 'Choose clothes', items }: Props) {
   const { clothes: all, clothingById, sort } = useStore();
   const clothes = items ?? all;
-  const { bottom } = useSafeAreaInsets();
+  const bottom = useBottomInset();
   const [ids, setIds] = useState(value);
   const [filter, setFilter] = useState(noClothingFilter);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -26,7 +26,7 @@ function Picker({ value, onClose, onDone, title = 'Choose clothes', items }: Pro
   const categories = useMemo(() => [...new Set(clothes.map((c) => c.category))].sort(), [clothes]);
   const shown = useMemo(() => sortItems(filterClothes(clothes, filter), sort), [clothes, filter, sort]);
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={title} onBack={onClose} right={<IconButton name="tune-variant" label="Filter and sort clothes" badge={countFilters(filter)} onPress={() => setFilterOpen(true)} />} />
       <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 10 }}>
         <Input value={filter.text} onChangeText={(text) => setFilter({ ...filter, text })} placeholder="Search by name, colour, tag…" />
@@ -57,6 +57,6 @@ function Picker({ value, onClose, onDone, title = 'Choose clothes', items }: Pro
         <Button label={ids.length ? `Use ${ids.length} ${ids.length === 1 ? 'piece' : 'pieces'}` : 'Done'} onPress={() => { onDone(ids); onClose(); }} />
       </View>
       <ClothingFilterSheet open={filterOpen} onClose={() => setFilterOpen(false)} found={shown.length} control={{ filter, set: setFilter }} />
-    </View>
+    </KeyboardAvoidingView>
   );
 }

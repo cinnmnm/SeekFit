@@ -15,7 +15,7 @@ export function OutfitFilterSheet({ open, onClose, found }: { open: boolean; onC
   const [browsing, setBrowsing] = useState(false);
   const inOutfits = useMemo(() => { const ids = new Set(outfits.flatMap((o) => o.clothingIds)); return clothes.filter((c) => ids.has(c.id)); }, [clothes, outfits]);
   const recent = useMemo<string[]>(() => JSON.parse(saved), [saved]);
-  // The order is only worked out when the panel opens, so nothing moves under the finger.
+  // The order is only worked out when the panel opens or after the full search, so nothing moves under the finger.
   const start = useRef<string[]>([]);
   const wasOpen = useRef(false);
   if (open && !wasOpen.current) start.current = f.clothingIds;
@@ -47,7 +47,7 @@ export function OutfitFilterSheet({ open, onClose, found }: { open: boolean; onC
             })}
           </ScrollView>
           {f.clothingIds.length > 1 && <Chips single options={['All of them', 'Any of them']} value={[f.match === 'all' ? 'All of them' : 'Any of them']} onChange={([v]) => v && set({ ...f, match: v === 'All of them' ? 'all' : 'any' })} />}
-          <ClothesPicker open={browsing} title="Outfits with these clothes" items={inOutfits} value={f.clothingIds} onClose={() => setBrowsing(false)} onDone={(clothingIds) => set({ ...f, clothingIds })} />
+          <ClothesPicker open={browsing} title="Outfits with these clothes" items={inOutfits} value={f.clothingIds} onClose={() => setBrowsing(false)} onDone={(clothingIds) => { start.current = clothingIds; set({ ...f, clothingIds }); }} />
         </View>
       )}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
