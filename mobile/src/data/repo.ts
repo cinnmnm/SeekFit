@@ -179,6 +179,7 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     weather: (from: Day, to: Day): Promise<DayWeather[]> =>
       all<DayWeather>('SELECT date, code, t_min AS tMin, t_max AS tMax, rain, wind FROM day_weather WHERE date BETWEEN ? AND ? ORDER BY date', from, to),
 
+    settings: async () => Object.fromEntries((await all<{ key: string; value: string }>('SELECT key, value FROM setting')).map((r) => [r.key, r.value])) as Record<string, string>,
     getSetting: async (key: string) => (await all<{ value: string }>('SELECT value FROM setting WHERE key=?', key))[0]?.value ?? null,
     setSetting: (key: string, value: string) => write(() => run('INSERT INTO setting VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, value)),
   };

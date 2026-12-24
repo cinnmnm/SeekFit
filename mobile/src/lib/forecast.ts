@@ -13,7 +13,12 @@ export const getPlace = async (repo: Repo): Promise<Place | null> => JSON.parse(
 export const phonePlace = async (): Promise<Place> => {
   const { granted } = await Location.requestForegroundPermissionsAsync();
   if (!granted) throw new Error('Location access was not allowed. You can type a city instead.');
-  const p = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+  const p = await Location.getLastKnownPositionAsync()
+    .then((last) => last ?? Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low, mayShowUserSettingsDialog: false }),
+      new Promise<never>((_, fail) => setTimeout(() => fail(new Error('timeout')), 15000)), // indoors it could otherwise search forever
+    ]))
+    .catch(() => { throw new Error('Your phone could not find its location. Turn on Location in the phone settings, or type a city instead.'); });
   const lat = coarse(p.coords.latitude), lon = coarse(p.coords.longitude);
   const name = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lon }).then((r) => r[0]?.city ?? r[0]?.subregion, () => null);
   return { name: name ?? 'Your location', lat, lon, phone: true };

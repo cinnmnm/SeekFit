@@ -38,7 +38,7 @@ export default function OutfitPage() {
             {o.clothingIds.length ? o.clothingIds.map((c) => clothingById.get(c)!).filter(Boolean).map((c) => (
               <Pressable key={c.id} accessibilityRole="button" onPress={() => router.push(`/clothing/${c.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                 <Photo id={c.photoId} style={{ width: 58, height: 70, borderRadius: 12 }} />
-                <View style={{ flex: 1 }}><Txt w={600}>{c.name || c.category}</Txt><Txt size={13} color={c.status === 'available' ? C.soft : C.accent}>{c.status === 'available' ? c.category : statusLabel(c.status)}</Txt></View>
+                <View style={{ flex: 1 }}><Txt w={600}>{c.name || c.category}</Txt>{c.status !== 'available' ? <Txt size={13} color={C.accent}>{statusLabel(c.status)}</Txt> : !!c.name && <Txt size={13} color={C.soft}>{c.category}</Txt>}</View>
               </Pressable>
             )) : <Txt color={C.soft}>None yet. Edit the outfit to add them.</Txt>}
           </Field>

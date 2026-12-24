@@ -12,10 +12,11 @@ type Toast = { text: string; undo?: () => void };
 type Store = {
   repo: Repo;
   clothes: Clothing[];
+  settings: Record<string, string>;
   outfits: Outfit[];
   clothingById: Map<string, Clothing>;
   outfitById: Map<string, Outfit>;
-  /** Grows after every change, for screens that read the calendar or settings themselves. */
+  /** Grows after every change, for screens that read the calendar themselves. */
   version: number;
   /** Runs a change and refreshes every screen. A failure is always shown. Returns null if it failed. */
   change: <T>(work: (repo: Repo) => Promise<T>) => Promise<T | null>;
@@ -34,7 +35,7 @@ export const showError = (e: unknown) => Alert.alert('Something went wrong', e i
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
   const db = useSQLiteContext();
   const repo = useMemo(() => createRepo(db, randomUUID), [db]);
-  const [data, setData] = useState<{ clothes: Clothing[]; outfits: Outfit[] } | null>(null);
+  const [data, setData] = useState<{ clothes: Clothing[]; outfits: Outfit[]; settings: Record<string, string> } | null>(null);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState<Toast | null>(null);
   const [clothingFilter, setClothingFilter] = useState(noClothingFilter);
@@ -44,8 +45,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   const day = useRef(today());
 
   const reload = useCallback(async () => {
-    const [clothes, outfits] = [await repo.clothes(), await repo.outfits()];
-    setData({ clothes, outfits });
+    setData({ clothes: await repo.clothes(), outfits: await repo.outfits(), settings: await repo.settings() });
     setVersion((v) => v + 1);
   }, [repo]);
 
@@ -109,8 +109,6 @@ export function useDays(from: string, to: string) {
 }
 
 export function useSetting(key: string, fallback: string): [string, (v: string) => void] {
-  const { repo, version, change } = useStore();
-  const [value, setValue] = useState(fallback);
-  useEffect(() => { void repo.getSetting(key).then((v) => setValue(v ?? fallback)); }, [repo, key, fallback, version]);
-  return [value, (v) => { setValue(v); void change((r) => r.setSetting(key, v)); }];
+  const { settings, change } = useStore();
+  return [settings[key] ?? fallback, (v) => void change((r) => r.setSetting(key, v))];
 }
