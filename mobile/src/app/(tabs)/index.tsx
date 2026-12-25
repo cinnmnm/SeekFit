@@ -140,7 +140,7 @@ export default function Wardrobe() {
           {['Clothes', 'Outfits'].map((t, i) => (
             <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === i }} onPress={() => pager.current?.setPage(i)} style={S.tab}><Txt w={600} color={tab === i ? C.ink : C.soft}>{t}</Txt></Pressable>
           ))}
-          <IconButton name="tune-variant" label="Filter and sort" badge={countFilters(isClothes ? clothingFilter : outfitFilter)} onPress={() => setFilterOpen(true)} />
+          <IconButton name="filter-outline" label="Filter and sort" badge={countFilters(isClothes ? clothingFilter : outfitFilter)} onPress={() => setFilterOpen(true)} />
           <View style={S.track}><Animated.View style={[S.line, line]} /></View>
         </View>
       </Animated.View>

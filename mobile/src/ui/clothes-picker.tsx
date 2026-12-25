@@ -27,7 +27,7 @@ function Picker({ value, onClose, onDone, title = 'Choose clothes', items }: Pro
   const shown = useMemo(() => sortItems(filterClothes(clothes, filter), sort), [clothes, filter, sort]);
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title={title} onBack={onClose} right={<IconButton name="tune-variant" label="Filter and sort clothes" badge={countFilters(filter)} onPress={() => setFilterOpen(true)} />} />
+      <Header title={title} onBack={onClose} right={<IconButton name="filter-outline" label="Filter and sort clothes" badge={countFilters(filter)} onPress={() => setFilterOpen(true)} />} />
       <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 10 }}>
         <Input value={filter.text} onChangeText={(text) => setFilter({ ...filter, text })} placeholder="Search by name, colour, tag…" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
