@@ -25,6 +25,9 @@ export const Title = ({ children, size = 28, style }: { children: ReactNode; siz
 /** The shape of phone camera photos (3:4, the Galaxy A56 default), so they fill their frame exactly. */
 export const RATIO = 3 / 4;
 
+/** The shape of outfit miniatures: tall, like a photo of a standing person. */
+export const OUTFIT_RATIO = 1430 / 3614;
+
 /** Shows the whole photo. One with another shape gets a margin, unless it is told to fill its frame. */
 export const Photo = ({ id, size = 'thumb', style, fill }: { id: string | null; size?: Size; style?: any; fill?: boolean }) =>
   id ? <Image source={{ uri: photoUri(id, size) }} style={[{ backgroundColor: C.tile }, style]} contentFit={fill ? 'cover' : 'contain'} transition={120} recyclingKey={id} />

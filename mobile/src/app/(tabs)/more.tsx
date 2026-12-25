@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSetting } from '../../data/store.tsx';
+import { useColumns, useSetting } from '../../data/store.tsx';
 import { C, Chips, Field, Icon, Title, Txt, type IconName } from '../../ui/kit.tsx';
 
 const Line = ({ icon, title, text, onPress }: { icon: IconName; title: string; text: string; onPress?: () => void }) => (
@@ -13,7 +13,7 @@ const Line = ({ icon, title, text, onPress }: { icon: IconName; title: string; t
 export default function More() {
   const { top } = useSafeAreaInsets();
   const [place] = useSetting('place', '');
-  const [columns, setColumns] = useSetting('columns', '3');
+  const columns = useColumns();
   return (
     <ScrollView contentContainerStyle={{ paddingTop: top + 14, paddingHorizontal: 18, paddingBottom: 40, gap: 20 }}>
       <Title size={32}>More</Title>
@@ -21,7 +21,8 @@ export default function More() {
         <Line icon="cloud-off-outline" title="Not backed up" text="Your wardrobe is only on this phone for now. Accounts and backup are not ready yet." />
         <Line icon="map-marker-outline" title="Weather location" text={place ? JSON.parse(place).name : 'Not chosen yet'} onPress={() => router.push('/place')} />
       </View>
-      <Field label="Photos in a row"><Chips single options={['2', '3', '4']} value={[columns]} onChange={([v]) => v && setColumns(v)} /></Field>
+      <Field label="Clothes in a row"><Chips single options={['2', '3', '4', '5']} value={[columns.clothes]} onChange={([v]) => v && columns.setClothes(v)} /></Field>
+      <Field label="Outfits in a row"><Chips single options={['2', '3', '4', '5']} value={[columns.outfits]} onChange={([v]) => v && columns.setOutfits(v)} /></Field>
       <Txt size={13} color={C.soft}>Weather data by Open-Meteo.com</Txt>
     </ScrollView>
   );

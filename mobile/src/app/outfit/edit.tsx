@@ -6,7 +6,7 @@ import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts'
 import { importPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
-import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
+import { Button, C, Chips, Cover, Field, Header, Icon, Input, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { PhotoField } from '../../ui/photo-field.tsx';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
@@ -43,7 +43,7 @@ export default function EditOutfit() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
-        <PhotoField label="Outfit photo" uri={uri} photoId={o.photoId} onChange={setUri} onRemove={() => { setUri(null); set({ photoId: null }); }}>
+        <PhotoField label="Outfit photo" ratio={OUTFIT_RATIO} uri={uri} photoId={o.photoId} onChange={setUri} onRemove={() => { setUri(null); set({ photoId: null }); }}>
           <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
         </PhotoField>
         {!uri && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}

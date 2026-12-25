@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from '
 import PagerView from 'react-native-pager-view';
 import Animated, { interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSetting, useStore } from '../../data/store.tsx';
+import { useColumns, useStore } from '../../data/store.tsx';
 import { today } from '../../lib/dates.ts';
 import { countFilters, filterClothes, filterOutfits, sortItems } from '../../lib/filters.ts';
 import type { Clothing, Outfit } from '../../lib/types.ts';
@@ -56,7 +56,7 @@ const Stat = ({ n, label }: { n: number; label: string }) => (
 export default function Wardrobe() {
   const { clothes, outfits, clothingById, clothingFilter, setClothingFilter, outfitFilter, setOutfitFilter, sort } = useStore();
   const { top } = useSafeAreaInsets();
-  const [columns] = useSetting('columns', '3');
+  const columns = useColumns();
   const [tab, setTab] = useState(0);
   const [height, setHeight] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -85,7 +85,6 @@ export default function Wardrobe() {
   const isClothes = tab === 0;
   const text = isClothes ? clothingFilter.text : outfitFilter.text;
   const setText = (t: string) => (isClothes ? setClothingFilter({ ...clothingFilter, text: t }) : setOutfitFilter({ ...outfitFilter, text: t }));
-  const cols = Number(columns);
 
   const add = async (from: 'camera' | 'gallery') => {
     setAddOpen(false);
@@ -103,16 +102,16 @@ export default function Wardrobe() {
       ? <Empty icon="hanger" title="Start your wardrobe" text="Add a few photos of your clothes. You can choose many at once." action={<Button icon="plus" label="Add clothes" onPress={() => setAddOpen(true)} />} />
       : <Empty icon="tshirt-crew-outline" title="No outfits yet" text="Combine clothes from your wardrobe into an outfit." action={<Button icon="plus" label="New outfit" onPress={() => router.push('/outfit/edit')} />} />;
 
-  const shared = { page, header, columns: cols, top, height, onSettle: settle };
+  const shared = { page, header, top, height, onSettle: settle };
   return (
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}>
       <PagerView ref={pager} style={{ flex: 1 }} initialPage={0} onPageScroll={(e) => { page.value = e.nativeEvent.position + e.nativeEvent.offset; }}
         onPageSelected={(e) => setTab(e.nativeEvent.position)}>
         <View key="clothes" collapsable={false}>
-          <Grid<Clothing> {...shared} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => <ClothingTile item={c} />} />
+          <Grid<Clothing> {...shared} columns={Number(columns.clothes)} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => <ClothingTile item={c} />} />
         </View>
         <View key="outfits" collapsable={false}>
-          <Grid<Outfit> {...shared} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => <OutfitTile item={o} />} />
+          <Grid<Outfit> {...shared} columns={Number(columns.outfits)} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => <OutfitTile item={o} />} />
         </View>
       </PagerView>
 

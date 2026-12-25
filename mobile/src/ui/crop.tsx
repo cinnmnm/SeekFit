@@ -5,9 +5,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { showError } from '../data/store.tsx';
 import { dragCrop, fitIn, isWhole, WHOLE, type Grip, type Rect } from '../lib/crop.ts';
 import { cropPhoto } from '../lib/photos.ts';
-import { Button, C, Chip, Header, RATIO, useBottomInset } from './kit.tsx';
+import { Button, C, Chip, Header, useBottomInset } from './kit.tsx';
 
-type Props = { uri: string; rect: Rect | null; onClose: () => void; /** The new file, or null when the whole photo is kept. */ onDone: (cropped: string | null, rect: Rect) => void };
+type Props = { uri: string; rect: Rect | null; /** Width / height of the gallery tile. */ ratio: number; onClose: () => void; /** The new file, or null when the whole photo is kept. */ onDone: (cropped: string | null, rect: Rect) => void };
 
 export const CropScreen = ({ open, ...p }: Props & { open: boolean }) => (
   <Modal visible={open} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
@@ -20,7 +20,7 @@ const EDGE = 34;
 /** How far from a corner or side a touch still takes hold of it. */
 const REACH = 30;
 
-function Crop({ uri, rect: before, onClose, onDone }: Props) {
+function Crop({ uri, rect: before, ratio: tile, onClose, onDone }: Props) {
   const bottom = useBottomInset();
   const [photo, setPhoto] = useState<ImageRef | null>(null);
   const [area, setArea] = useState({ width: 0, height: 0 });
@@ -34,7 +34,7 @@ function Crop({ uri, rect: before, onClose, onDone }: Props) {
     Image.loadAsync(uri, { maxWidth: 1600, maxHeight: 1600 }).then((p) => {
       if (!live) return;
       setPhoto(p);
-      const gallery = RATIO / (p.width / p.height);
+      const gallery = tile / (p.width / p.height);
       if (before) setLocked(Math.abs(before.w / before.h - gallery) < 0.01); else setRect(fitIn(WHOLE, gallery));
     }, (e) => { if (live) { showError(e); onClose(); } });
     return () => { live = false; };
@@ -43,7 +43,7 @@ function Crop({ uri, rect: before, onClose, onDone }: Props) {
   }, [uri]);
 
   const ratio = photo ? photo.width / photo.height : 1;
-  const shape = RATIO / ratio;
+  const shape = tile / ratio;
   const width = Math.max(1, Math.min(area.width - EDGE * 2, (area.height - EDGE * 2) * ratio)), height = width / ratio;
   const left = (area.width - width) / 2, top = (area.height - height) / 2;
   const frame = { left: left + rect.x * width, top: top + rect.y * height, width: rect.w * width, height: rect.h * height };

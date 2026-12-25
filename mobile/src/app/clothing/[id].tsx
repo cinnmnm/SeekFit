@@ -4,7 +4,7 @@ import { useColors, useStore } from '../../data/store.tsx';
 import { STATUSES, statusLabel } from '../../lib/catalog.ts';
 import { relativeDay, shortDay } from '../../lib/dates.ts';
 import { CareList } from '../../ui/care.tsx';
-import { C, Chip, Chips, Cover, Empty, Field, Header, IconButton, Photo, RATIO, Title, Txt } from '../../ui/kit.tsx';
+import { C, Chip, Chips, Cover, Empty, Field, Header, IconButton, OUTFIT_RATIO, Photo, RATIO, Title, Txt } from '../../ui/kit.tsx';
 
 export const Fact = ({ value, label }: { value: string; label: string }) => (
   <View style={{ flex: 1, gap: 2 }}><Title size={21}>{value}</Title><Txt size={13} color={C.soft}>{label}</Txt></View>
@@ -41,7 +41,7 @@ export default function ClothingPage() {
           {!!c.care.length && <Field label="Care"><CareList value={c.care} /></Field>}
           <Field label={inOutfits.length ? `In ${inOutfits.length} ${inOutfits.length === 1 ? 'outfit' : 'outfits'}` : 'Not in any outfit yet'}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-              {inOutfits.map((o) => <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover outfit={o} style={{ width: 120, height: 160, borderRadius: 14 }} /></Pressable>)}
+              {inOutfits.map((o) => <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover tall outfit={o} style={{ width: 84, aspectRatio: OUTFIT_RATIO, borderRadius: 14 }} /></Pressable>)}
             </ScrollView>
           </Field>
         </View>

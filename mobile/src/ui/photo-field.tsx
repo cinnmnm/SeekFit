@@ -13,6 +13,8 @@ type Props = {
   uri: string | null; photoId: string | null;
   onChange: (uri: string | null) => void;
   onRemove?: () => void;
+  /** Width / height of its gallery tile, offered when cropping. */
+  ratio?: number;
   /** Shown when there is no photo. */
   children?: ReactElement;
 };
@@ -24,7 +26,7 @@ const Round = ({ icon, label, onPress }: { icon: IconName; label: string; onPres
 );
 
 /** The large photo in the edit forms, with choosing, cropping and removing. */
-export function PhotoField({ label, uri, photoId, onChange, onRemove, children }: Props) {
+export function PhotoField({ label, uri, photoId, onChange, onRemove, ratio = RATIO, children }: Props) {
   const [sheet, setSheet] = useState(false);
   const [cropping, setCropping] = useState(false);
   /** The photo before cropping, so that a second crop can take back what the first one cut off. */
@@ -51,7 +53,7 @@ export function PhotoField({ label, uri, photoId, onChange, onRemove, children }
         </View>
       </Sheet>
       {source && (
-        <CropScreen open={cropping} uri={source} rect={origin?.rect ?? null} onClose={() => setCropping(false)}
+        <CropScreen open={cropping} uri={source} ratio={ratio} rect={origin?.rect ?? null} onClose={() => setCropping(false)}
           onDone={(cropped, rect) => {
             const saved = origin?.saved ?? !uri;
             setOrigin(cropped ? { uri: source, saved, rect } : null);

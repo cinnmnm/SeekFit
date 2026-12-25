@@ -6,7 +6,7 @@ import { useDays, useSetting, useStore } from '../../data/store.tsx';
 import { addDays, daysBetween, fromDay, longDay, monthTitle, today, toDay, weekMonth, weekStart, type Day } from '../../lib/dates.ts';
 import type { DayWeather, Outfit } from '../../lib/types.ts';
 import { describe } from '../../lib/weather.ts';
-import { C, Cover, Icon, IconButton, RATIO, Title, Txt, type IconName } from '../../ui/kit.tsx';
+import { C, Cover, Icon, IconButton, OUTFIT_RATIO, Title, Txt, type IconName } from '../../ui/kit.tsx';
 
 /** Weeks that can be reached before and after the current one. */
 const PAST = 520, FUTURE = 156;
@@ -49,7 +49,7 @@ export default function CalendarTab() {
   const indexOf = (day: Day) => Math.min(weeks.length - 1, Math.max(0, Math.floor(daysBetween(first, day) / 7)));
   const current = indexOf(now);
   const [row2, setRow2] = useState(current);
-  const row = PixelRatio.roundToNearestPixel((width / 7 / RATIO + STRIP) * 1.5);
+  const row = PixelRatio.roundToNearestPixel(width / 7 / OUTFIT_RATIO + STRIP);
 
   const block = Math.floor(row2 / BLOCK) * BLOCK;
   const { entries, weather } = useDays(addDays(first, (block - BLOCK) * 7), addDays(first, (block + BLOCK * 3) * 7 - 1));

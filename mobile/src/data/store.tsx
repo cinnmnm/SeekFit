@@ -114,6 +114,13 @@ export function useSetting(key: string, fallback: string): [string, (v: string) 
   return [settings[key] ?? fallback, (v) => void change((r) => r.setSetting(key, v))];
 }
 
+/** How many items a gallery shows in a row. Outfits follow the clothes until they get their own number. */
+export function useColumns() {
+  const [clothes, setClothes] = useSetting('columns', '3');
+  const [outfits, setOutfits] = useSetting('outfitColumns', clothes);
+  return { clothes, setClothes, outfits, setOutfits };
+}
+
 /** The built-in colours together with the person's own ones, as name and hex value. */
 export function useColors() {
   const { settings, change } = useStore();
