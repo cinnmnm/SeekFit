@@ -1,6 +1,6 @@
 import type { Day } from './dates.ts';
 
-export type Status = 'available' | 'wash' | 'borrowed' | 'unavailable';
+export type Status = 'available' | 'wash' | 'borrowed' | 'broken' | 'unavailable';
 
 export type Clothing = {
   id: string;

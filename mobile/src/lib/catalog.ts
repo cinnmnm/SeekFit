@@ -14,6 +14,7 @@ export const STATUSES: { value: Status; label: string }[] = [
   { value: 'available', label: 'Available' },
   { value: 'wash', label: 'In wash' },
   { value: 'borrowed', label: 'Borrowed' },
+  { value: 'broken', label: 'Broken' },
   { value: 'unavailable', label: 'Unavailable' },
 ];
 export const statusLabel = (s: Status) => STATUSES.find((x) => x.value === s)!.label;
