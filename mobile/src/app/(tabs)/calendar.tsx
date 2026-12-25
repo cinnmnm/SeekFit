@@ -16,20 +16,20 @@ const STRIP = 20;
 
 const NONE: Outfit[] = [];
 
-/** Days of the month named above the calendar are gray. */
+/** Days of the month named above the calendar are white under a gray strip. All other days are gray. */
 const Cell = memo(function Cell({ day, isToday, shown, outfits, weather: w }: { day: Day; isToday: boolean; shown: boolean; outfits: Outfit[]; weather?: DayWeather }) {
   const date = fromDay(day);
   const fg = isToday ? '#fff' : C.soft;
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push(`/day/${day}`)}
       accessibilityLabel={[longDay(day), w && `${describe(w.code).label}, ${Math.round(w.tMax)} degrees`, outfits.length ? `${outfits.length} outfit${outfits.length > 1 ? 's' : ''}` : 'no outfit'].filter(Boolean).join(', ')}
-      style={{ flex: 1, backgroundColor: shown ? C.tile : C.card }}>
+      style={{ flex: 1, backgroundColor: shown ? C.card : C.tile }}>
       <View style={[S.strip, isToday && { backgroundColor: C.accent }]}>
         <Txt size={12} w={600} color={isToday ? '#fff' : C.ink} style={S.tight}>{date.getDate()}</Txt>
         {w && <View style={S.weather}><Icon name={describe(w.code).icon as IconName} size={12} color={fg} /><Txt size={11} color={fg} style={S.tight}>{Math.round(w.tMax)}°</Txt></View>}
       </View>
       <View style={{ flex: 1 }}>
-        {outfits[0] ? <Cover tall outfit={outfits[0]} style={{ flex: 1 }} /> : <View style={S.empty} />}
+        {outfits[0] ? <Cover tall back="transparent" outfit={outfits[0]} style={{ flex: 1 }} /> : <View style={S.empty} />}
         {outfits.length > 1 && <View style={S.more}><Txt size={10} w={600} color="#fff" style={S.tight}>{outfits.length}</Txt></View>}
       </View>
     </Pressable>
@@ -100,7 +100,7 @@ export default function CalendarTab() {
 }
 
 const S = StyleSheet.create({
-  strip: { height: STRIP, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3 },
+  strip: { height: STRIP, backgroundColor: C.tile, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3 },
   weather: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   tight: { lineHeight: 15 },
   empty: { flex: 1, borderRightWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.line },

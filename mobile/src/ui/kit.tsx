@@ -34,7 +34,7 @@ export const Photo = ({ id, size = 'thumb', style, fill }: { id: string | null; 
     : <View style={[{ backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' }, style]}><Icon name="hanger" color={C.faint} size={28} /></View>;
 
 /** The outfit's own photo, or a collage of its clothes. In a tall frame the photo fills it and the clothes are stacked. */
-export function Cover({ outfit, style, size = 'thumb', tall }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean }) {
+export function Cover({ outfit, style, size = 'thumb', tall, back = C.tile }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean; /** The colour around the clothes. */ back?: string }) {
   const { clothingById } = useStore();
   if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={style} fill={tall} />;
   const pieces = outfit.clothingIds.map((id) => clothingById.get(id)).filter((c) => c?.photoId).slice(0, 4);
@@ -43,8 +43,8 @@ export function Cover({ outfit, style, size = 'thumb', tall }: { outfit: Outfit;
   const width = (i: number) => (n === 1 || (n === 3 && i === 2) || (tall && n < 4) ? '100%' : '50%');
   const height = tall && n < 4 ? `${100 / n}%` as const : n > 2 ? '50%' : '100%';
   return (
-    <View style={[{ backgroundColor: C.tile, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }, style]}>
-      {pieces.map((c, i) => <Photo key={c!.id} id={c!.photoId} style={{ width: width(i), height, borderWidth: StyleSheet.hairlineWidth, borderColor: C.bg }} />)}
+    <View style={[{ backgroundColor: back, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }, style]}>
+      {pieces.map((c, i) => <Photo key={c!.id} id={c!.photoId} style={{ width: width(i), height, backgroundColor: back, borderWidth: StyleSheet.hairlineWidth, borderColor: C.bg }} />)}
     </View>
   );
 }
