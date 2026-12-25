@@ -6,12 +6,12 @@ import Animated, { interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandle
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSetting, useStore } from '../../data/store.tsx';
 import { today } from '../../lib/dates.ts';
-import { statusLabel } from '../../lib/catalog.ts';
 import { countFilters, filterClothes, filterOutfits, sortItems } from '../../lib/filters.ts';
 import type { Clothing, Outfit } from '../../lib/types.ts';
-import { Button, C, Cover, Empty, Icon, IconButton, Photo, RATIO, Sheet, Title, Txt } from '../../ui/kit.tsx';
+import { Button, C, Empty, Icon, IconButton, Sheet, Title, Txt } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 import { ClothingFilterSheet } from '../../ui/clothing-filter.tsx';
+import { ClothingTile, GAP, OutfitTile } from '../../ui/tiles.tsx';
 import { OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
 
 /*
@@ -21,7 +21,6 @@ import { OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
  */
 const HEADER = 168;
 const BAR = 50;
-const GAP = 3;
 
 type ListProps<T> = {
   data: T[]; index: number; page: SharedValue<number>; header: SharedValue<number>; own: SharedValue<number>;
@@ -110,17 +109,10 @@ export default function Wardrobe() {
       <PagerView ref={pager} style={{ flex: 1 }} initialPage={0} onPageScroll={(e) => { page.value = e.nativeEvent.position + e.nativeEvent.offset; }}
         onPageSelected={(e) => setTab(e.nativeEvent.position)}>
         <View key="clothes" collapsable={false}>
-          <Grid<Clothing> {...shared} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={c.name || c.category} onPress={() => router.push(`/clothing/${c.id}`)}>
-              <Photo id={c.photoId} style={S.tile} />
-              {c.status !== 'available' && <View style={S.flag}><Txt size={11} w={600} color="#fff">{statusLabel(c.status)}</Txt></View>}
-            </Pressable>
-          )} />
+          <Grid<Clothing> {...shared} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => <ClothingTile item={c} />} />
         </View>
         <View key="outfits" collapsable={false}>
-          <Grid<Outfit> {...shared} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => (
-            <Pressable accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover outfit={o} style={S.tile} /></Pressable>
-          )} />
+          <Grid<Outfit> {...shared} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => <OutfitTile item={o} />} />
         </View>
       </PagerView>
 
@@ -128,7 +120,8 @@ export default function Wardrobe() {
         <Animated.View style={[{ height: HEADER, paddingHorizontal: 18, justifyContent: 'center', gap: 12 }, fade]}>
           <Title size={32}>Wardrobe</Title>
           <View style={{ flexDirection: 'row', gap: 20 }}>
-            <Stat n={clothes.length} label="clothes" /><Stat n={outfits.length} label={outfits.length === 1 ? 'outfit' : 'outfits'} /><Stat n={clothes.filter((c) => !c.worn).length} label="not worn yet" />
+            <Stat n={clothes.length} label="clothes" /><Stat n={outfits.length} label={outfits.length === 1 ? 'outfit' : 'outfits'} />
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/unworn')} style={{ flexDirection: 'row', alignItems: 'center' }}><Stat n={clothes.filter((c) => !c.worn).length} label="not worn yet" /><Icon name="chevron-right" size={18} color={C.soft} /></Pressable>
           </View>
           <View style={S.search}>
             <Icon name="magnify" size={20} color={C.soft} />
@@ -163,8 +156,6 @@ export default function Wardrobe() {
 }
 
 const S = StyleSheet.create({
-  tile: { width: '100%', aspectRatio: RATIO },
-  flag: { position: 'absolute', left: 6, bottom: 6, backgroundColor: '#172226d9', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1 },
   header: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
   status: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: C.bg },
   search: { height: 44, borderRadius: 22, backgroundColor: '#E9E6E0', flexDirection: 'row', alignItems: 'center', paddingLeft: 14, gap: 8 },

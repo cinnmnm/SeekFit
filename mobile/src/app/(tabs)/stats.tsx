@@ -6,9 +6,12 @@ import { addDays, today } from '../../lib/dates.ts';
 import type { Clothing } from '../../lib/types.ts';
 import { C, Empty, Photo, Title, Txt } from '../../ui/kit.tsx';
 
-const Row = ({ title, items, note }: { title: string; items: Clothing[]; note: (c: Clothing) => string }) => !items.length ? null : (
+const Row = ({ title, items, note, onAll }: { title: string; items: Clothing[]; note: (c: Clothing) => string; onAll?: () => void }) => !items.length ? null : (
   <View style={{ gap: 12 }}>
-    <Title size={21} style={{ paddingHorizontal: 18 }}>{title}</Title>
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18 }}>
+      <Title size={21} style={{ flex: 1 }}>{title}</Title>
+      {onAll && <Pressable accessibilityRole="button" hitSlop={14} onPress={onAll}><Txt w={600} color={C.accent}>See all</Txt></Pressable>}
+    </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 18 }}>
       {items.slice(0, 12).map((c) => (
         <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name || c.category} onPress={() => router.push(`/clothing/${c.id}`)} style={{ width: 112, gap: 4 }}>
@@ -42,7 +45,7 @@ export default function Stats() {
           <Row title="Most worn" items={worn} note={times} />
           <Row title="Best cost per wear" items={priced} note={(c) => `${cost(c).toFixed(2)} each time`} />
           <Row title="Not worn for 6 months" items={long} note={times} />
-          <Row title="Not worn yet" items={never} note={(c) => c.category} />
+          <Row title="Not worn yet" items={never} note={(c) => c.category} onAll={() => router.push('/unworn')} />
         </>
       )}
     </ScrollView>
