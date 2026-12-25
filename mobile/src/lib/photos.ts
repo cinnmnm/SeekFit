@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { toPixels, type Rect } from './crop.ts';
 
 /** Photos live in the app's permanent storage. Only ids are saved, because the full path can change after an update. */
 const dir = (name: string) => {
@@ -28,4 +29,11 @@ export const importPhoto = async (uri: string) => {
   const size = await store(uri, 2048, 0.88, full);
   await store(full.uri, 600, 0.8, new File(dir('thumbs'), `${id}.webp`));
   return { id, ...size };
+};
+
+/** Cuts out a part of a photo into a temporary file. */
+export const cropPhoto = async (uri: string, rect: Rect) => {
+  const loaded = await ImageManipulator.manipulate(uri).renderAsync();
+  const image = await ImageManipulator.manipulate(loaded).crop(toPixels(rect, loaded.width, loaded.height)).renderAsync();
+  return (await image.saveAsync({ format: SaveFormat.WEBP, compress: 0.95 })).uri;
 };

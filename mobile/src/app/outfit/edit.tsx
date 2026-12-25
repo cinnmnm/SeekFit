@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
@@ -7,8 +6,8 @@ import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts'
 import { importPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
-import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt, useBottomInset } from '../../ui/kit.tsx';
-import { pickPhotos } from '../../ui/pick-photo.ts';
+import { Button, C, Chips, Cover, Field, Header, Icon, Input, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
+import { PhotoField } from '../../ui/photo-field.tsx';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
 const blank: OutfitInput = { name: '', notes: '', photoId: null, clothingIds: [], styles: [], occasions: [], temperatures: [], weathers: [], tags: [] };
@@ -20,14 +19,12 @@ export default function EditOutfit() {
   const source = outfitById.get(id ?? copy ?? '');
   const [o, setO] = useState<OutfitInput>(source ? (copy ? { ...source, photoId: null, name: source.name && `${source.name} copy` } : source) : blank);
   const [uri, setUri] = useState<string | null>(null);
-  const [sheet, setSheet] = useState(false);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<OutfitInput>) => setO((p) => ({ ...p, ...x }));
   const own = (k: 'styles' | 'occasions' | 'tags', base: string[]) => [...new Set([...base, ...outfits.flatMap((x) => x[k])])];
   const ready = !!(uri || o.photoId || o.clothingIds.length);
 
-  const pick = async (from: 'camera' | 'gallery') => { setSheet(false); const [u] = await pickPhotos(from); if (u) setUri(u); };
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
@@ -42,15 +39,13 @@ export default function EditOutfit() {
     if (date) router.dismissTo({ pathname: '/day/[date]', params: { date } }); else router.back();
   };
   const preview = { ...o, id: '', createdAt: 0, worn: 0, lastWorn: null };
-  const cover = { width: '100%', aspectRatio: RATIO, borderRadius: 18 } as const;
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Outfit photo" onPress={() => setSheet(true)} style={{ alignSelf: 'center', width: '68%' }}>
-          {uri ? <Image source={{ uri }} contentFit="contain" style={[cover, { backgroundColor: C.tile }]} /> : <Cover outfit={preview} size="full" style={cover} />}
-          <View style={{ position: 'absolute', right: 10, bottom: 10, width: 42, height: 42, borderRadius: 21, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera-outline" color="#fff" /></View>
-        </Pressable>
+        <PhotoField label="Outfit photo" uri={uri} photoId={o.photoId} onChange={setUri} onRemove={() => { setUri(null); set({ photoId: null }); }}>
+          <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
+        </PhotoField>
         {!uri && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}
         <Field label="Clothes">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -76,13 +71,6 @@ export default function EditOutfit() {
         <Button disabled={busy || !ready} label={busy ? 'Saving…' : ready ? 'Save' : 'Add clothes or a photo'} onPress={save} />
       </View>
       <ClothesPicker open={picker} value={o.clothingIds} onClose={() => setPicker(false)} onDone={(clothingIds) => set({ clothingIds })} />
-      <Sheet open={sheet} onClose={() => setSheet(false)} title="Outfit photo">
-        <View style={{ gap: 10 }}>
-          <Button kind="plain" icon="image-outline" label="From your photos" onPress={() => pick('gallery')} />
-          <Button kind="plain" icon="camera-outline" label="Take a photo" onPress={() => pick('camera')} />
-          {!!(uri || o.photoId) && <Button kind="danger" icon="image-off-outline" label="Remove the photo" onPress={() => { setUri(null); set({ photoId: null }); setSheet(false); }} />}
-        </View>
-      </Sheet>
     </KeyboardAvoidingView>
   );
 }

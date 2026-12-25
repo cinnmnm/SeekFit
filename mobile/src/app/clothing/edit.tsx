@@ -1,15 +1,15 @@
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
 import { CATEGORIES, MATERIALS, SIZES } from '../../lib/catalog.ts';
 import { importPhoto, photoUri } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
 import { ColorField } from '../../ui/color-field.tsx';
-import { Button, C, Chips, Field, Header, Icon, Input, Photo, RATIO, Sheet, Txt, useBottomInset } from '../../ui/kit.tsx';
-import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
+import { Button, C, Chips, Field, Header, Input, useBottomInset } from '../../ui/kit.tsx';
+import { PhotoField } from '../../ui/photo-field.tsx';
+import { photoQueue } from '../../ui/pick-photo.ts';
 
 const blank: ClothingInput = { name: '', category: '', size: '', brand: '', price: null, purchaseDate: null, notes: '', status: 'available', photoId: null, colors: [], materials: [], care: [], tags: [] };
 
@@ -27,7 +27,6 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const [c, setC] = useState<ClothingInput>(old ?? blank);
   const [uri, setUri] = useState<string | null>(id ? null : photoQueue.uris[0] ?? null);
   const [price, setPrice] = useState(old?.price?.toString() ?? '');
-  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<ClothingInput>) => setC((p) => ({ ...p, ...x }));
   const left = id ? 0 : photoQueue.uris.length;
@@ -37,7 +36,6 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const hasPhoto = !!(uri || c.photoId);
   const missing = !hasPhoto ? 'Add a photo' : !c.category ? 'Choose a category' : badPrice ? 'Check the price' : null;
 
-  const pick = async (from: 'camera' | 'gallery') => { setChoosing(false); const [u] = await pickPhotos(from); if (u) setUri(u); };
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
@@ -53,10 +51,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit clothes' : photoQueue.total > 1 ? `New clothes, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New clothes'} onBack={() => { photoQueue.uris = []; router.back(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change photo" onPress={() => setChoosing(true)} style={{ alignSelf: 'center', width: '68%' }}>
-          {uri ? <Image source={{ uri }} contentFit="contain" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18, backgroundColor: C.tile }} /> : <Photo id={c.photoId} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />}
-          <View style={{ position: 'absolute', right: 10, bottom: 10, width: 42, height: 42, borderRadius: 21, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera-outline" color="#fff" /></View>
-        </Pressable>
+        <PhotoField label="Photo" uri={uri} photoId={c.photoId} onChange={setUri} />
         <Field label="Category"><Chips single options={CATEGORIES} own="Other" value={c.category ? [c.category] : []} onChange={([v]) => set({ category: v ?? '' })} /></Field>
         <Field label="Name" hint="optional"><Input value={c.name} onChangeText={(name) => set({ name })} placeholder="For example, blue linen shirt" maxLength={60} /></Field>
         <ColorField value={c.colors} onChange={(colors) => set({ colors })} photo={uri ?? (c.photoId && photoUri(c.photoId, 'full'))} />
@@ -73,9 +68,6 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
       <View style={{ padding: 14, paddingBottom: bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
         <Button disabled={busy || !!missing} label={busy ? 'Saving…' : missing ?? (left > 1 ? 'Save and next' : 'Save')} onPress={save} />
       </View>
-      <Sheet open={choosing} onClose={() => setChoosing(false)} title="Photo">
-        <View style={{ gap: 10 }}><Button kind="plain" icon="image-outline" label="From your photos" onPress={() => pick('gallery')} /><Button kind="plain" icon="camera-outline" label="Take a photo" onPress={() => pick('camera')} /></View>
-      </Sheet>
     </KeyboardAvoidingView>
   );
 }

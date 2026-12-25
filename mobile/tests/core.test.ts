@@ -5,6 +5,7 @@ import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
+import { dragCrop, fitIn, toPixels, WHOLE, type Grip } from '../src/lib/crop.ts';
 import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, recentFirst, sortItems } from '../src/lib/filters.ts';
 import { decodePng, pixelAt } from '../src/lib/png.ts';
 import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
@@ -181,4 +182,28 @@ test('the clothes row puts chosen and recently searched clothes first and never 
   assert.equal(row([], ['d', 'gone', 'b'], []), 'dba');
   assert.equal(row(['e'], ['d', 'e'], ['e']), 'eda');
   assert.equal(row([], ['d'], ['e', 'a']), 'edab');
+});
+
+test('a crop keeps its shape and never leaves the photo', () => {
+  assert.deepEqual(fitIn(WHOLE, 0.5), { x: 0.25, y: 0, w: 0.5, h: 1 });
+  assert.deepEqual(fitIn(WHOLE, 2), { x: 0, y: 0.25, w: 1, h: 0.5 });
+  const start = { x: 0.3, y: 0.3, w: 0.4, h: 0.4 };
+  const moved = dragCrop(start, { x: 0, y: 0 }, 5, -5, null);
+  assert.ok(Math.abs(moved.x - 0.6) < 1e-9 && moved.y === 0 && moved.w === 0.4 && moved.h === 0.4);
+  for (const shape of [null, 0.5, 1, 1.8]) for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const dx of [-2, -0.1, 0.1, 2]) for (const dy of [-2, -0.1, 0.1, 2]) {
+    if (shape && (!x || !y) && (x || y)) continue;
+    const from = shape ? fitIn(start, shape) : start;
+    const r = dragCrop(from, { x, y } as Grip, dx, dy, shape);
+    const what = JSON.stringify({ shape, x, y, dx, dy, r });
+    assert.ok(r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= 1 + 1e-9 && r.y + r.h <= 1 + 1e-9 && r.w > 0.05 && r.h > 0.05, what);
+    if (shape) assert.ok(Math.abs(r.w / r.h - shape) < 1e-6, what);
+    // The side opposite the finger does not move.
+    if (x === 1) assert.ok(Math.abs(r.x - from.x) < 1e-9, what);
+    if (x === -1) assert.ok(Math.abs(r.x + r.w - from.x - from.w) < 1e-9, what);
+  }
+});
+test('crop pixels stay inside the photo', () => {
+  assert.deepEqual(toPixels(WHOLE, 3000, 4000), { originX: 0, originY: 0, width: 3000, height: 4000 });
+  const p = toPixels({ x: 0.9999, y: 0.5, w: 0.1, h: 0.50001 }, 101, 33);
+  assert.ok(p.originX + p.width <= 101 && p.originY + p.height <= 33 && p.width >= 1);
 });
