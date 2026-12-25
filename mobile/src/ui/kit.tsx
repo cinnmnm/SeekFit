@@ -25,23 +25,23 @@ export const Title = ({ children, size = 28, style }: { children: ReactNode; siz
 /** The shape of phone camera photos (3:4, the Galaxy A56 default), so they fill their frame exactly. */
 export const RATIO = 3 / 4;
 
-/** Always shows the whole photo. One with another shape gets a margin instead of being cropped. */
-export const Photo = ({ id, size = 'thumb', style }: { id: string | null; size?: Size; style?: any }) =>
-  id ? <Image source={{ uri: photoUri(id, size) }} style={[{ backgroundColor: C.tile }, style]} contentFit="contain" transition={120} recyclingKey={id} />
+/** Shows the whole photo. One with another shape gets a margin, unless it is told to fill its frame. */
+export const Photo = ({ id, size = 'thumb', style, fill }: { id: string | null; size?: Size; style?: any; fill?: boolean }) =>
+  id ? <Image source={{ uri: photoUri(id, size) }} style={[{ backgroundColor: C.tile }, style]} contentFit={fill ? 'cover' : 'contain'} transition={120} recyclingKey={id} />
     : <View style={[{ backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' }, style]}><Icon name="hanger" color={C.faint} size={28} /></View>;
 
-/** The outfit's own photo, or a collage of its clothes. */
-export function Cover({ outfit, style, size = 'thumb' }: { outfit: Outfit; style?: any; size?: Size }) {
+/** The outfit's own photo, or a collage of its clothes. In a tall frame the photo fills it and the clothes are stacked. */
+export function Cover({ outfit, style, size = 'thumb', tall }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean }) {
   const { clothingById } = useStore();
-  if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={style} />;
+  if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={style} fill={tall} />;
   const pieces = outfit.clothingIds.map((id) => clothingById.get(id)).filter((c) => c?.photoId).slice(0, 4);
-  if (!pieces.length) return <Photo id={null} style={style} />;
-  const half = pieces.length > 1;
+  const n = pieces.length;
+  if (!n) return <Photo id={null} style={style} />;
+  const width = (i: number) => (n === 1 || (n === 3 && i === 2) || (tall && n < 4) ? '100%' : '50%');
+  const height = tall && n < 4 ? `${100 / n}%` as const : n > 2 ? '50%' : '100%';
   return (
     <View style={[{ backgroundColor: C.tile, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' }, style]}>
-      {pieces.map((c, i) => (
-        <Photo key={c!.id} id={c!.photoId} style={{ width: half && !(pieces.length === 3 && i === 2) ? '50%' : '100%', height: pieces.length > 2 ? '50%' : '100%', borderWidth: StyleSheet.hairlineWidth, borderColor: C.bg }} />
-      ))}
+      {pieces.map((c, i) => <Photo key={c!.id} id={c!.photoId} style={{ width: width(i), height, borderWidth: StyleSheet.hairlineWidth, borderColor: C.bg }} />)}
     </View>
   );
 }

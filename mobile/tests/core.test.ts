@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
-import { addDays, daysBetween, monthGrid, relativeDay, toDay } from '../src/lib/dates.ts';
+import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
 import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, recentFirst, sortItems } from '../src/lib/filters.ts';
 import { decodePng, pixelAt } from '../src/lib/png.ts';
 import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
@@ -41,12 +41,20 @@ test('day arithmetic survives daylight saving and year ends', () => {
   assert.equal(daysBetween('2026-03-28', '2026-03-30'), 2);
   assert.equal(relativeDay('2026-06-09', '2026-06-10'), 'Yesterday');
 });
-test('month grid starts on Monday and holds every day once', () => {
-  const g = monthGrid(2026, 5);
-  assert.equal(g[0][0], '2026-06-01');
-  assert.equal(g.flat().filter(Boolean).length, 30);
-  assert.equal(monthGrid(2026, 1).flat().filter(Boolean).length, 28);
-  assert.ok(monthGrid(2026, 7).every((w) => w.length === 7));
+test('weeks start on Monday', () => {
+  assert.equal(weekStart('2026-12-25'), '2026-12-21');
+  assert.equal(weekStart('2026-12-21'), '2026-12-21');
+  assert.equal(weekStart('2026-12-27'), '2026-12-21');
+  assert.equal(weekStart('2027-01-01'), '2026-12-28');
+});
+test('the month above the calendar changes with its 1st day', () => {
+  const far = '2020-01-01';
+  assert.deepEqual(weekMonth('2026-12-21', far), { y: 2026, m: 11 });
+  assert.deepEqual(weekMonth('2026-12-28', far), { y: 2027, m: 0 }, 'the week with 1 January');
+  assert.deepEqual(weekMonth('2026-06-01', far), { y: 2026, m: 5 }, 'the 1st on a Monday');
+  assert.deepEqual(weekMonth('2026-05-25', far), { y: 2026, m: 4 }, 'ends on 31 May');
+  assert.deepEqual(weekMonth('2026-12-28', '2026-12-30'), { y: 2026, m: 11 }, 'today is still in December');
+  assert.deepEqual(weekMonth('2026-12-28', '2027-01-01'), { y: 2027, m: 0 }, 'today is 1 January');
 });
 
 test('size S does not match XS', () => {

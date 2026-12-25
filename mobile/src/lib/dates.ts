@@ -43,12 +43,12 @@ export const relativeDay = (day: Day, now: Day = today()): string => {
   return shortDay(day);
 };
 
-/** Weeks of a month, Monday first. Days outside the month are null. */
-export const monthGrid = (year: number, month: number): (Day | null)[][] => {
-  const first = new Date(year, month, 1, 12);
-  const count = new Date(year, month + 1, 0, 12).getDate();
-  const cells: (Day | null)[] = Array((first.getDay() + 6) % 7).fill(null);
-  for (let d = 1; d <= count; d++) cells.push(toDay(new Date(year, month, d, 12)));
-  while (cells.length % 7) cells.push(null);
-  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+/** The Monday of the week. */
+export const weekStart = (day: Day): Day => addDays(day, -((fromDay(day).getDay() + 6) % 7));
+
+/** The month to name above a week: the new month from the week that has its 1st day. The current week keeps today's month until that day comes. */
+export const weekMonth = (monday: Day, now: Day = today()) => {
+  const sunday = addDays(monday, 6);
+  const d = fromDay(now >= monday && now <= sunday ? now : sunday);
+  return { y: d.getFullYear(), m: d.getMonth() };
 };
