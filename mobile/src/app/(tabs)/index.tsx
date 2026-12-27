@@ -86,13 +86,13 @@ export default function Wardrobe() {
   const text = isClothes ? clothingFilter.text : outfitFilter.text;
   const setText = (t: string) => (isClothes ? setClothingFilter({ ...clothingFilter, text: t }) : setOutfitFilter({ ...outfitFilter, text: t }));
 
-  const add = async (from: 'camera' | 'gallery') => {
+  const add = async (from: 'camera' | 'gallery', what: 'clothes' | 'outfits' = 'clothes') => {
     setAddOpen(false);
     const uris = await pickPhotos(from, true);
     if (!uris.length) return;
     photoQueue.uris = uris;
     photoQueue.total = uris.length;
-    router.push('/clothing/edit');
+    if (what === 'clothes') router.push('/clothing/edit'); else router.push({ pathname: '/outfit/edit', params: { photos: '1' } });
   };
   const wear = () => { setAddOpen(false); router.push({ pathname: '/pick', params: { date: today() } }); };
 
@@ -146,7 +146,8 @@ export default function Wardrobe() {
         <View style={{ gap: 10 }}>
           <Button kind="plain" icon="image-multiple-outline" label="Clothes from your photos" onPress={() => add('gallery')} />
           <Button kind="plain" icon="camera-outline" label="Clothes with the camera" onPress={() => add('camera')} />
-          <Button kind="plain" icon="tshirt-crew-outline" label="New outfit" onPress={() => { setAddOpen(false); router.push('/outfit/edit'); }} />
+          <Button kind="plain" icon="image-multiple-outline" label="Outfits from your photos" onPress={() => add('gallery', 'outfits')} />
+          <Button kind="plain" icon="tshirt-crew-outline" label="Outfit from your clothes" onPress={() => { setAddOpen(false); router.push('/outfit/edit'); }} />
           <Button kind="plain" icon="calendar-check-outline" label="What I am wearing today" onPress={wear} />
         </View>
       </Sheet>

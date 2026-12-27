@@ -8,17 +8,27 @@ import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
 import { Button, C, Chips, Cover, Field, Header, Icon, Input, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { PhotoField } from '../../ui/photo-field.tsx';
+import { photoQueue } from '../../ui/pick-photo.ts';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
 const blank: OutfitInput = { name: '', notes: '', photoId: null, clothingIds: [], styles: [], occasions: [], temperatures: [], weathers: [], tags: [] };
 
+/** The key gives every photo of a series its own fresh form. */
 export default function EditOutfit() {
+  const { photos } = useLocalSearchParams<{ photos?: string }>();
+  const [step, setStep] = useState(0);
+  return <Form key={step} series={!!photos} onNext={() => { photoQueue.uris.shift(); if (photoQueue.uris.length) setStep(step + 1); else router.back(); }} />;
+}
+
+/** With series, the photo comes from the queue of photos that were chosen together. */
+function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
   const { id, copy, date } = useLocalSearchParams<{ id?: string; copy?: string; date?: string }>();
   const { outfitById, clothingById, outfits, change } = useStore();
   const bottom = useBottomInset();
   const source = outfitById.get(id ?? copy ?? '');
   const [o, setO] = useState<OutfitInput>(source ? (copy ? { ...source, photoId: null, name: source.name && `${source.name} copy` } : source) : blank);
-  const [photo, setPhoto] = useState<NewPhoto | null>(null);
+  const [photo, setPhoto] = useState<NewPhoto | null>(series && photoQueue.uris[0] ? { uri: photoQueue.uris[0], source: null } : null);
+  const left = series ? photoQueue.uris.length : 0;
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<OutfitInput>) => setO((p) => ({ ...p, ...x }));
@@ -35,12 +45,12 @@ export default function EditOutfit() {
     });
     setBusy(false);
     if (!saved) return;
-    if (date) router.dismissTo({ pathname: '/day/[date]', params: { date } }); else router.back();
+    if (series) onNext(); else if (date) router.dismissTo({ pathname: '/day/[date]', params: { date } }); else router.back();
   };
   const preview = { ...o, id: '', createdAt: 0, worn: 0, lastWorn: null };
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
-      <Header title={id ? 'Edit outfit' : 'New outfit'} onBack={router.back} />
+      <Header title={id ? 'Edit outfit' : series && photoQueue.total > 1 ? `New outfit, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
         <PhotoField label="Outfit photo" ratio={OUTFIT_RATIO} photo={photo} photoId={o.photoId} onChange={setPhoto} onRemove={() => { setPhoto(null); set({ photoId: null }); }}>
           <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
@@ -67,7 +77,7 @@ export default function EditOutfit() {
         <Field label="Notes"><Input multiline value={o.notes} onChangeText={(notes) => set({ notes })} /></Field>
       </ScrollView>
       <View style={{ padding: 14, paddingBottom: bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Button disabled={busy || !ready} label={busy ? 'Saving…' : ready ? 'Save' : 'Add clothes or a photo'} onPress={save} />
+        <Button disabled={busy || !ready} label={busy ? 'Saving…' : ready ? (left > 1 ? 'Save and next' : 'Save') : 'Add clothes or a photo'} onPress={save} />
       </View>
       <ClothesPicker open={picker} value={o.clothingIds} onClose={() => setPicker(false)} onDone={(clothingIds) => set({ clothingIds })} />
     </KeyboardAvoidingView>

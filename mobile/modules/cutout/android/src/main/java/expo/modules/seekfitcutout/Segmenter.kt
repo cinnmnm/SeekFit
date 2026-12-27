@@ -16,7 +16,8 @@ class Tap(val x: Float, val y: Float, val keep: Boolean)
 
 /** MobileSAM: reads the photo once, then answers each set of taps quickly. Use it from one thread. */
 class Segmenter(private val context: Context) {
-  private val env = OrtEnvironment.getEnvironment()
+  /** Loads the library, so only when it is needed and never on the main thread. */
+  private val env by lazy { OrtEnvironment.getEnvironment() }
   private var decoder: OrtSession? = null
   private var embedding: OnnxTensor? = null
   private var scale = 1f
