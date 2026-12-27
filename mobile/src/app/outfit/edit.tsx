@@ -47,7 +47,7 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
     if (!saved) return;
     if (series) onNext(); else if (date) router.dismissTo({ pathname: '/day/[date]', params: { date } }); else router.back();
   };
-  const preview = { ...o, id: '', createdAt: 0, worn: 0, lastWorn: null };
+  const preview = { ...o, id: '', createdAt: 0, position: null, worn: 0, lastWorn: null };
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : series && photoQueue.total > 1 ? `New outfit, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New outfit'} onBack={router.back} />

@@ -41,7 +41,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   const [toast, setToast] = useState<Toast | null>(null);
   const [clothingFilter, setClothingFilter] = useState(noClothingFilter);
   const [outfitFilter, setOutfitFilter] = useState(noOutfitFilter);
-  const [sort, setSort] = useState<Sort>('newest');
+  const [sort, setSort] = useState<Sort>('own');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const day = useRef(today());
 

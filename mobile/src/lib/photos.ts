@@ -32,15 +32,16 @@ const importPhoto = async (uri: string) => {
   return { id, ...size };
 };
 
-/** A photo that is not saved yet. If its background was removed, the photo from before comes along: a new file or one that is already saved. */
-export type NewPhoto = { uri: string; source: { uri: string } | { id: string } | null };
+/** A photo that is not saved yet. If its background was removed, the photo from before comes along: a new file or one that is already saved.
+ * cutout holds the taps and strokes, to go on with them later. */
+export type NewPhoto = { uri: string; source: { uri: string } | { id: string } | null; cutout?: string | null };
 
-export const savePhoto = async (repo: Repo, { uri, source }: NewPhoto) => {
+export const savePhoto = async (repo: Repo, { uri, source, cutout = null }: NewPhoto) => {
   let sourceId: string | null = null;
   if (source && 'id' in source) sourceId = source.id;
   else if (source) { const s = await importPhoto(source.uri); await repo.addPhoto(s.id, s.width, s.height); sourceId = s.id; }
   const p = await importPhoto(uri);
-  await repo.addPhoto(p.id, p.width, p.height, sourceId);
+  await repo.addPhoto(p.id, p.width, p.height, sourceId, cutout);
   return p.id;
 };
 

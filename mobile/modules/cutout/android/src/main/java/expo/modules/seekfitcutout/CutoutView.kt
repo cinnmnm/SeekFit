@@ -29,10 +29,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private sealed interface Step
-private class TapStep(val tap: Tap) : Step
-private class Stroke(val path: Path, val width: Float, val keep: Boolean) : Step
-
 @SuppressLint("ViewConstructor")
 class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   /** busy: "opening" (reading the photo), "finding" or empty. ready: taps work. */
@@ -46,7 +42,10 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
 
   private val worker = Executors.newSingleThreadExecutor()
   private val segmenter = Segmenter(context.applicationContext)
-  private var uri: String? = null
+  var uri: String? = null
+  /** Earlier work on this photo, to go on from there. */
+  var work: String? = null
+  private var opened: String? = null
   private var photo: Bitmap? = null
   private var ready = false
   private var failed = false
@@ -56,6 +55,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   private val steps = mutableListOf<Step>()
   /** What the taps chose, before the brush. Null keeps the whole photo. */
   private var found: ByteArray? = null
+  private var grid: Grid? = null
+  private var changed = false
   private var mask: Bitmap? = null
   private var maskCanvas: Canvas? = null
 
@@ -73,14 +74,20 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
 
   init { setWillNotDraw(false) }
 
-  fun open(value: String) {
-    if (value == uri) return
-    uri = value
-    work {
+  fun open() {
+    val value = uri ?: return
+    if (value == opened) return
+    opened = value
+    val before = work
+    run {
       val p = decode(value)
+      // Work that cannot be read is no reason to refuse the photo.
+      val earlier = before?.let { runCatching { Work.fromJson(it, p.width, p.height) }.getOrNull() }
+      val mask0 = earlier?.grid?.enlarge(p.width, p.height)
       post {
         if (closed) return@post
         photo = p
+        if (earlier != null) { steps.addAll(earlier.steps); grid = earlier.grid; found = mask0 }
         mask = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ALPHA_8).also { maskCanvas = Canvas(it) }
         rebuild()
         fit()
@@ -108,7 +115,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
     return if (s < 1) Bitmap.createScaledBitmap(full, (full.width * s).roundToInt(), (full.height * s).roundToInt(), true) else full
   }
 
-  private fun work(job: () -> Unit) {
+  private fun run(job: () -> Unit) {
     if (closed) return
     worker.execute {
       try { job() } catch (e: Throwable) {
@@ -119,11 +126,12 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   }
 
   private fun tell() {
-    onChange(mapOf("busy" to (if (!ready && !failed) "opening" else if (finding > 0) "finding" else ""), "ready" to ready, "steps" to steps.size))
+    onChange(mapOf("busy" to (if (!ready && !failed) "opening" else if (finding > 0) "finding" else ""), "ready" to ready, "steps" to steps.size, "changed" to changed))
   }
 
   fun undo() {
     if (steps.isEmpty()) return
+    changed = true
     if (steps.removeAt(steps.lastIndex) is TapStep) find() else { rebuild(); invalidate() }
     tell()
   }
@@ -132,14 +140,15 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
     val p = photo ?: return
     val taps = steps.filterIsInstance<TapStep>().map { it.tap }
     // Only "remove" taps have nothing to start from.
-    if (taps.none { it.keep }) { found = null; rebuild(); invalidate(); return }
+    if (taps.none { it.keep }) { found = null; grid = null; rebuild(); invalidate(); return }
     finding++
-    work {
-      val m = segmenter.segment(taps, p.width, p.height)
+    run {
+      val g = segmenter.segment(taps)
+      val m = g.enlarge(p.width, p.height)
       post {
         finding = max(0, finding - 1)
         // A newer tap is already on its way.
-        if (finding == 0 && !closed) { found = m; rebuild(); invalidate() }
+        if (finding == 0 && !closed) { found = m; grid = g; rebuild(); invalidate() }
         tell()
       }
     }
@@ -156,10 +165,10 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         m.copyPixelsFromBuffer(ByteBuffer.wrap(padded))
       }
     }
-    for (s in steps) if (s is Stroke) paint(s)
+    for (s in steps) if (s is Stroke) paint(s.path(), s)
   }
 
-  private fun paint(s: Stroke) {
+  private fun paint(path: Path, s: Stroke) {
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
       strokeCap = Paint.Cap.ROUND
@@ -168,7 +177,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       color = Color.BLACK
       if (!s.keep) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     }
-    maskCanvas?.drawPath(s.path, p)
+    maskCanvas?.drawPath(path, p)
   }
 
   // Zoom and touch
@@ -245,8 +254,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         startY = cy
         if (brush) {
           val (x, y) = toPhoto(cx, cy)
-          // The tiny line makes a dot when the finger does not move.
-          line = Stroke(Path().apply { moveTo(x, y); lineTo(x + 0.1f, y) }, brushSize * density / scaleNow(), keep).also { paint(it) }
+          line = Stroke(mutableListOf(x, y), brushSize * density / scaleNow(), keep).also { paint(it.path(), it) }
         }
       }
       MotionEvent.ACTION_POINTER_DOWN -> {
@@ -258,15 +266,11 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         if (hypot(cx - startX, cy - startY) > slop) moved = true
         val l = line
         if (l != null) {
-          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { l.path.lineTo(it[0], it[1]) }
-          val to = toPhoto(cx, cy)
-          l.path.lineTo(to[0], to[1])
+          val from = l.points.size - 2
+          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { l.add(it[0], it[1]) }
+          toPhoto(cx, cy).let { l.add(it[0], it[1]) }
           // Only the new piece, so that long strokes stay quick.
-          val piece = Path()
-          toPhoto(lastX, lastY).let { piece.moveTo(it[0], it[1]) }
-          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { piece.lineTo(it[0], it[1]) }
-          piece.lineTo(to[0], to[1])
-          paint(Stroke(piece, l.width, l.keep))
+          if (l.points.size > from + 2) paint(l.path(from), l)
         } else if (moved || fingers > 1) {
           matrix.postTranslate(cx - lastX, cy - lastY)
           if (span > 0 && lastSpan > 0) {
@@ -280,10 +284,10 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       MotionEvent.ACTION_UP -> {
         val l = line
         line = null
-        if (l != null) { steps.add(l); tell() }
+        if (l != null) { steps.add(l); changed = true; tell() }
         else if (!brush && !failed && fingers == 1 && !moved) {
           val (x, y) = toPhoto(cx, cy)
-          if (x >= 0 && y >= 0 && x < p.width && y < p.height) { steps.add(TapStep(Tap(x, y, keep))); find(); tell() }
+          if (x >= 0 && y >= 0 && x < p.width && y < p.height) { steps.add(TapStep(Tap(x, y, keep))); changed = true; find(); tell() }
         }
       }
       MotionEvent.ACTION_CANCEL -> if (line != null) { line = null; rebuild() }
@@ -326,12 +330,13 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
 
   /**
    * Saves what is left without the empty space around it. The result has the shape of its gallery tile (width / height),
-   * so nothing is cut off there. Returns the address of a temporary file.
+   * so nothing is cut off there. Returns the address of a temporary file, and the work to go on with later.
    */
-  fun save(ratio: Float, done: (Result<String>) -> Unit) {
+  fun save(ratio: Float, done: (Result<Map<String, String>>) -> Unit) {
     val p = photo
     val m = mask?.copy(Bitmap.Config.ALPHA_8, false)
     if (p == null || m == null) return done(Result.failure(IllegalStateException("The photo is not ready yet.")))
+    val kept = Work(steps.toList(), grid)
     worker.execute {
       done(runCatching {
         val b = bounds(m) ?: throw IllegalStateException("Nothing is left of the photo. Bring something back first.")
@@ -351,7 +356,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
         file.outputStream().use { out.compress(format, 95, it) }
         out.recycle()
-        Uri.fromFile(file).toString()
+        mapOf("uri" to Uri.fromFile(file).toString(), "work" to kept.toJson(p.width, p.height))
       })
     }
   }

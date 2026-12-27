@@ -2,16 +2,17 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import PagerView from 'react-native-pager-view';
-import Animated, { interpolate, runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedRef, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColumns, useStore } from '../../data/store.tsx';
 import { today } from '../../lib/dates.ts';
-import { countFilters, filterClothes, filterOutfits, sortItems } from '../../lib/filters.ts';
+import { countFilters, filterClothes, filterOutfits, moveItem, sortItems } from '../../lib/filters.ts';
 import type { Clothing, Outfit } from '../../lib/types.ts';
-import { Button, C, Empty, Icon, IconButton, Sheet, Title, Txt } from '../../ui/kit.tsx';
+import { Button, C, Empty, Icon, IconButton, OUTFIT_RATIO, RATIO, Sheet, Title, Txt } from '../../ui/kit.tsx';
 import { photoQueue, pickPhotos } from '../../ui/pick-photo.ts';
 import { ClothingFilterSheet } from '../../ui/clothing-filter.tsx';
-import { ClothingTile, GAP, OutfitTile } from '../../ui/tiles.tsx';
+import { BAR, Gallery, HEADER } from '../../ui/gallery.tsx';
+import { ClothingTile, OutfitTile } from '../../ui/tiles.tsx';
 import { OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
 
 /*
@@ -19,42 +20,12 @@ import { OutfitFilterSheet } from '../../ui/wardrobe-filters.tsx';
  * Both lists start below the header. The header follows whichever list is on screen, and when a scroll ends
  * the hidden list is moved just enough to agree with it, so nothing jumps when you swipe.
  */
-const HEADER = 168;
-const BAR = 50;
-
-type ListProps<T> = {
-  data: T[]; index: number; page: SharedValue<number>; header: SharedValue<number>; own: SharedValue<number>;
-  listRef: any; columns: number; top: number; height: number; onSettle: (index: number) => void;
-  render: (item: T) => React.ReactElement; empty: React.ReactElement;
-};
-
-function Grid<T extends { id: string }>({ data, index, page, header, own, listRef, columns, top, height, onSettle, render, empty }: ListProps<T>) {
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      own.value = e.contentOffset.y;
-      if (Math.round(page.value) === index) header.value = Math.min(Math.max(e.contentOffset.y, 0), HEADER);
-    },
-    onEndDrag: () => { runOnJS(onSettle)(index); },
-    onMomentumEnd: () => { runOnJS(onSettle)(index); },
-  });
-  return (
-    <Animated.FlatList
-      ref={listRef} key={columns} data={data} numColumns={columns} keyExtractor={(x: T) => x.id} onScroll={onScroll} scrollEventThrottle={16}
-      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
-      renderItem={({ item }: { item: T }) => <View style={{ width: `${100 / columns}%`, padding: GAP / 2 }}>{render(item)}</View>}
-      ListEmptyComponent={empty}
-      contentContainerStyle={{ paddingTop: top + HEADER + BAR, paddingBottom: 96, minHeight: height + HEADER }}
-      initialNumToRender={15} windowSize={7}
-    />
-  );
-}
-
 const Stat = ({ n, label }: { n: number; label: string }) => (
   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}><Txt w={600} size={17}>{n}</Txt><Txt color={C.soft}>{label}</Txt></View>
 );
 
 export default function Wardrobe() {
-  const { clothes, outfits, clothingById, clothingFilter, setClothingFilter, outfitFilter, setOutfitFilter, sort } = useStore();
+  const { clothes, outfits, clothingById, clothingFilter, setClothingFilter, outfitFilter, setOutfitFilter, sort, change, showToast } = useStore();
   const { top } = useSafeAreaInsets();
   const columns = useColumns();
   const [tab, setTab] = useState(0);
@@ -83,6 +54,7 @@ export default function Wardrobe() {
   const line = useAnimatedStyle(() => ({ left: `${page.value * 50}%` }));
 
   const isClothes = tab === 0;
+  const unworn = clothes.filter((c) => !c.worn).length;
   const text = isClothes ? clothingFilter.text : outfitFilter.text;
   const setText = (t: string) => (isClothes ? setClothingFilter({ ...clothingFilter, text: t }) : setOutfitFilter({ ...outfitFilter, text: t }));
 
@@ -102,16 +74,19 @@ export default function Wardrobe() {
       ? <Empty icon="hanger" title="Start your wardrobe" text="Add a few photos of your clothes. You can choose many at once." action={<Button icon="plus" label="Add clothes" onPress={() => setAddOpen(true)} />} />
       : <Empty icon="tshirt-crew-outline" title="No outfits yet" text="Combine clothes from your wardrobe into an outfit." action={<Button icon="plus" label="New outfit" onPress={() => router.push('/outfit/edit')} />} />;
 
-  const shared = { page, header, top, height, onSettle: settle };
+  const arrange = (table: 'clothing' | 'outfit', all: (Clothing | Outfit)[]) => (id: string, target: string) =>
+    change((r) => r.setOrder(table, moveItem(sortItems(all, 'own').map((x) => x.id), id, target)));
+  const onLocked = sort === 'own' ? null : () => showToast({ text: 'To move items, choose My order under Sort by.' });
+  const shared = { page, header, top, height, onSettle: settle, onLocked };
   return (
     <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}>
       <PagerView ref={pager} style={{ flex: 1 }} initialPage={0} onPageScroll={(e) => { page.value = e.nativeEvent.position + e.nativeEvent.offset; }}
         onPageSelected={(e) => setTab(e.nativeEvent.position)}>
         <View key="clothes" collapsable={false}>
-          <Grid<Clothing> {...shared} columns={Number(columns.clothes)} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => <ClothingTile item={c} />} />
+          <Gallery<Clothing> {...shared} ratio={RATIO} onMove={arrange('clothing', clothes)} columns={Number(columns.clothes)} index={0} own={y0} listRef={list0} data={shownClothes} empty={nothing(clothes.length, 'clothes')} render={(c) => <ClothingTile item={c} />} />
         </View>
         <View key="outfits" collapsable={false}>
-          <Grid<Outfit> {...shared} columns={Number(columns.outfits)} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => <OutfitTile item={o} />} />
+          <Gallery<Outfit> {...shared} ratio={OUTFIT_RATIO} onMove={arrange('outfit', outfits)} columns={Number(columns.outfits)} index={1} own={y1} listRef={list1} data={shownOutfits} empty={nothing(outfits.length, 'outfits')} render={(o) => <OutfitTile item={o} />} />
         </View>
       </PagerView>
 
@@ -120,7 +95,7 @@ export default function Wardrobe() {
           <Title size={32}>Wardrobe</Title>
           <View style={{ flexDirection: 'row', gap: 20 }}>
             <Stat n={clothes.length} label="clothes" /><Stat n={outfits.length} label={outfits.length === 1 ? 'outfit' : 'outfits'} />
-            <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/unworn')} style={{ flexDirection: 'row', alignItems: 'center' }}><Stat n={clothes.filter((c) => !c.worn).length} label="not worn yet" /><Icon name="chevron-right" size={18} color={C.soft} /></Pressable>
+            {unworn > 0 && <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/unworn')} style={{ flexDirection: 'row', alignItems: 'center' }}><Stat n={unworn} label="not worn yet" /><Icon name="chevron-right" size={18} color={C.soft} /></Pressable>}
           </View>
           <View style={S.search}>
             <Icon name="magnify" size={20} color={C.soft} />

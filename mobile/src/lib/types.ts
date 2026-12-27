@@ -14,6 +14,8 @@ export type Clothing = {
   status: Status;
   photoId: string | null;
   createdAt: number;
+  /** Place in the user's own order; null for items added since it was last changed. */
+  position: number | null;
   colors: string[];
   materials: string[];
   care: string[];
@@ -29,6 +31,8 @@ export type Outfit = {
   notes: string;
   photoId: string | null;
   createdAt: number;
+  /** Place in the user's own order; null for items added since it was last changed. */
+  position: number | null;
   clothingIds: string[];
   styles: string[];
   occasions: string[];
@@ -50,5 +54,5 @@ export type DayWeather = {
   wind: number;
 };
 
-export type ClothingInput = Omit<Clothing, 'id' | 'createdAt' | 'worn' | 'lastWorn'>;
-export type OutfitInput = Omit<Outfit, 'id' | 'createdAt' | 'worn' | 'lastWorn'>;
+export type ClothingInput = Omit<Clothing, 'id' | 'createdAt' | 'position' | 'worn' | 'lastWorn'>;
+export type OutfitInput = Omit<Outfit, 'id' | 'createdAt' | 'position' | 'worn' | 'lastWorn'>;

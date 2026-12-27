@@ -5,7 +5,8 @@ export type OutfitFilter = {
   text: string; clothingIds: string[]; match: 'all' | 'any'; styles: string[]; occasions: string[];
   temperatures: string[]; weathers: string[]; tags: string[]; onlyAvailable: boolean;
 };
-export type Sort = 'newest' | 'most' | 'least' | 'recent';
+/** 'own' is the order the user made by moving items. */
+export type Sort = 'own' | 'newest' | 'most' | 'least' | 'recent';
 
 export const noClothingFilter: ClothingFilter = { text: '', categories: [], colors: [], materials: [], sizes: [], statuses: [], tags: [] };
 export const noOutfitFilter: OutfitFilter = { text: '', clothingIds: [], match: 'all', styles: [], occasions: [], temperatures: [], weathers: [], tags: [], onlyAvailable: false };
@@ -37,13 +38,24 @@ export const filterOutfits = (list: Outfit[], f: OutfitFilter, clothes: Map<stri
       hits(f.weathers, o.weathers) && hits(f.tags, o.tags) && (!f.onlyAvailable || isWearable(o, clothes));
   });
 
-export const sortItems = <T extends { createdAt: number; worn: number; lastWorn: string | null }>(list: T[], by: Sort): T[] =>
+export const sortItems = <T extends { createdAt: number; position: number | null; worn: number; lastWorn: string | null }>(list: T[], by: Sort): T[] =>
   [...list].sort((a, b) => {
+    // New items have no place yet and come first.
+    if (by === 'own') return (a.position ?? -1) - (b.position ?? -1) || b.createdAt - a.createdAt;
     if (by === 'most') return b.worn - a.worn || b.createdAt - a.createdAt;
     if (by === 'least') return a.worn - b.worn || a.createdAt - b.createdAt;
     if (by === 'recent') return (b.lastWorn ?? '').localeCompare(a.lastWorn ?? '') || b.createdAt - a.createdAt;
     return b.createdAt - a.createdAt;
   });
+
+/** Puts an item where another one is now. The list may be filtered: hidden items keep their neighbours. */
+export const moveItem = (ids: string[], id: string, target: string): string[] => {
+  const from = ids.indexOf(id), to = ids.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return ids;
+  const rest = ids.filter((x) => x !== id);
+  rest.splice(rest.indexOf(target) + (from < to ? 1 : 0), 0, id);
+  return rest;
+};
 
 export const countFilters = (f: ClothingFilter | OutfitFilter) =>
   Object.entries(f).reduce((n, [k, v]) => n + (k === 'text' || k === 'match' ? 0 : Array.isArray(v) ? v.length : v ? 1 : 0), 0);

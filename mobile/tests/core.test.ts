@@ -7,7 +7,7 @@ import { photosIn } from '../src/lib/cloud.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
 import { dragCrop, fitIn, toPixels, WHOLE, type Grip } from '../src/lib/crop.ts';
-import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, recentFirst, sortItems } from '../src/lib/filters.ts';
+import { filterClothes, filterOutfits, noClothingFilter, noOutfitFilter, recentFirst, moveItem, sortItems } from '../src/lib/filters.ts';
 import { decodePng, pixelAt } from '../src/lib/png.ts';
 import type { ClothingInput, DayWeather, OutfitInput } from '../src/lib/types.ts';
 import { matchesWeather, temperatureTag, weatherTags } from '../src/lib/weather.ts';
@@ -91,6 +91,28 @@ test('wear counts ignore the future, removed entries and doubles on one day', as
   await repo.removeEntry((await repo.entries('2026-06-01', '2026-06-01'))[0].id);
   assert.equal((await get()).worn, 2);
   assert.equal(sortItems(await repo.outfits(), 'most')[0].name, 'x');
+});
+
+test('moved items keep their own order, new ones come first', async () => {
+  const { repo } = await setup();
+  const names = async () => sortItems(await repo.clothes(), 'own').map((c) => c.name).join('');
+  const ids: Record<string, string> = {};
+  for (const n of 'abcd') ids[n] = await repo.saveClothing(piece(n));
+  const move = async (id: string, target: string) => repo.setOrder('clothing', moveItem(sortItems(await repo.clothes(), 'own').map((c) => c.id), ids[id], ids[target]));
+  assert.equal(await names(), 'dcba');
+  await move('d', 'b');
+  assert.equal(await names(), 'cbda');
+  await move('a', 'c');
+  assert.equal(await names(), 'acbd');
+  await repo.saveClothing(piece('b'), ids.b);
+  await repo.saveClothing(piece('e'));
+  assert.equal(await names(), 'eacbd');
+  await repo.deleteClothing(ids.c);
+  await repo.restoreClothing(ids.c);
+  assert.equal(await names(), 'eacbd');
+  // Moving within a filtered list, where only a and d are visible.
+  await move('a', 'd');
+  assert.equal(await names(), 'ecbda');
 });
 
 test('an edited outfit is the same everywhere, a deleted one leaves the calendar, undo restores all', async () => {
@@ -241,10 +263,10 @@ test('a snapshot brings back the whole wardrobe, and a bad one changes nothing',
 test('a photo without its background keeps the original, also in the backup', async () => {
   const { repo } = await setup();
   await repo.addPhoto('whole', 100, 200);
-  await repo.addPhoto('cut', 60, 80, 'whole');
+  await repo.addPhoto('cut', 60, 80, 'whole', 'taps');
   await repo.addPhoto('unused', 1, 1);
   const id = await repo.saveClothing(piece('Coat', { photoId: 'cut' }));
-  assert.equal(await repo.photoSource('cut'), 'whole');
+  assert.deepEqual({ ...await repo.photoSource('cut') }, { id: 'whole', cutout: 'taps' });
   assert.equal(await repo.photoSource('whole'), null);
 
   const snapshot = JSON.parse(JSON.stringify(await repo.snapshot()));
@@ -253,10 +275,10 @@ test('a photo without its background keeps the original, also in the backup', as
   await phone.repo.restoreSnapshot(snapshot);
   // Replacing it once more must also work with photos that refer to each other.
   await phone.repo.restoreSnapshot(snapshot);
-  assert.equal(await phone.repo.photoSource('cut'), 'whole');
+  assert.deepEqual({ ...await phone.repo.photoSource('cut') }, { id: 'whole', cutout: 'taps' });
 
   // A backup from before this existed has no such column.
-  for (const p of snapshot.tables.photo) delete p.source_id;
+  for (const p of snapshot.tables.photo) { delete p.source_id; delete p.cutout; }
   assert.deepEqual(photosIn({ ...snapshot, version: 1 }), ['cut']);
   await phone.repo.restoreSnapshot({ ...snapshot, version: 1 });
   assert.equal(await phone.repo.photoSource('cut'), null);

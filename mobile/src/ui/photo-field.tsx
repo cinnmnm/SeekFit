@@ -34,7 +34,7 @@ export function PhotoField({ label, photo, photoId, onChange, onRemove, ratio = 
   const [cropping, setCropping] = useState(false);
   const [cutting, setCutting] = useState(false);
   /** What the saved photo looked like before its background was removed. */
-  const [savedSource, setSavedSource] = useState<string | null>(null);
+  const [savedSource, setSavedSource] = useState<{ id: string; cutout: string | null } | null>(null);
   useEffect(() => {
     let live = true;
     if (photoId) repo.photoSource(photoId).then((s) => { if (live) setSavedSource(s); }, () => {}); else setSavedSource(null);
@@ -45,7 +45,8 @@ export function PhotoField({ label, photo, photoId, onChange, onRemove, ratio = 
   const uri = photo?.uri ?? null;
   const has = !!(uri || photoId);
   /** The photo with its background, if that was removed. */
-  const before: NewPhoto['source'] = photo ? photo.source : savedSource ? { id: savedSource } : null;
+  const before: NewPhoto['source'] = photo ? photo.source : savedSource ? { id: savedSource.id } : null;
+  const cutout = (photo ? photo.cutout : savedSource?.cutout) ?? null;
   const whole = before ? ('id' in before ? photoUri(before.id, 'full') : before.uri) : uri ?? (photoId && photoUri(photoId, 'full'));
   const cut = () => { setSheet(false); setCutting(true); };
   const source = origin?.uri ?? uri ?? (photoId && photoUri(photoId, 'full'));
@@ -64,7 +65,7 @@ export function PhotoField({ label, photo, photoId, onChange, onRemove, ratio = 
       <Sheet open={sheet} onClose={() => setSheet(false)} title={label}>
         <View style={{ gap: 10 }}>
           {has && <Button kind="plain" icon="crop" label="Crop the photo" onPress={crop} />}
-          {has && canCutOut && <Button kind="plain" icon="content-cut" label={before ? 'Remove the background again' : 'Remove the background'} onPress={cut} />}
+          {has && canCutOut && <Button kind="plain" icon="content-cut" label={before ? 'Adjust the cut-out' : 'Remove the background'} onPress={cut} />}
           {before && <Button kind="plain" icon="image-filter-hdr" label="Bring the background back" onPress={() => { setOrigin(null); setSheet(false); onChange({ uri: whole!, source: null }); }} />}
           <Button kind="plain" icon="image-outline" label="From your photos" onPress={() => pick('gallery')} />
           <Button kind="plain" icon="camera-outline" label="Take a photo" onPress={() => pick('camera')} />
@@ -72,10 +73,10 @@ export function PhotoField({ label, photo, photoId, onChange, onRemove, ratio = 
         </View>
       </Sheet>
       {whole && (
-        <CutoutScreen open={cutting} uri={whole} ratio={ratio} onClose={() => setCutting(false)}
-          onDone={(u) => {
+        <CutoutScreen open={cutting} uri={whole} work={cutout} ratio={ratio} onClose={() => setCutting(false)}
+          onDone={(u, work) => {
             setOrigin(null);
-            onChange({ uri: u, source: before ?? (photo || !photoId ? { uri: whole } : { id: photoId }) });
+            onChange({ uri: u, source: before ?? (photo || !photoId ? { uri: whole } : { id: photoId }), cutout: work });
             setCutting(false);
           }} />
       )}
@@ -84,7 +85,7 @@ export function PhotoField({ label, photo, photoId, onChange, onRemove, ratio = 
           onDone={(cropped, rect) => {
             const saved = origin?.saved ?? !uri;
             setOrigin(cropped ? { uri: source, saved, rect } : null);
-            onChange(cropped ? { uri: cropped, source: before } : saved ? null : { uri: source, source: before });
+            onChange(cropped ? { uri: cropped, source: before, cutout } : saved ? null : { uri: source, source: before, cutout });
             setCropping(false);
           }} />
       )}

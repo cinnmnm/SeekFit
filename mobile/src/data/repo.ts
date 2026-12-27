@@ -37,6 +37,10 @@ const MIGRATIONS = [
    CREATE INDEX outfit_item_clothing ON outfit_item(clothing_id);`,
   // The photo before its background was removed.
   `ALTER TABLE photo ADD COLUMN source_id TEXT REFERENCES photo(id);`,
+  // The taps and strokes that removed it, and the place of an item in the gallery (none until something is moved).
+  `ALTER TABLE photo ADD COLUMN cutout TEXT;
+   ALTER TABLE clothing ADD COLUMN position INTEGER;
+   ALTER TABLE outfit ADD COLUMN position INTEGER;`,
 ];
 
 const CLOTHING_TAGS = { color: 'colors', material: 'materials', care: 'care', tag: 'tags' } as const;
@@ -108,7 +112,7 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
          WHERE c.deleted_at IS NULL AND c.archived_at IS NULL GROUP BY c.id ORDER BY c.created_at DESC`, clock.today());
       return rows.map((r) => ({
         id: r.id, name: r.name, category: r.category, size: r.size, brand: r.brand, price: r.price, purchaseDate: r.purchase_date, notes: r.notes,
-        status: r.status, photoId: r.photo_id, createdAt: r.created_at, worn: r.worn, lastWorn: r.last_worn, ...pick(CLOTHING_TAGS, tags.get(r.id)),
+        status: r.status, photoId: r.photo_id, createdAt: r.created_at, position: r.position, worn: r.worn, lastWorn: r.last_worn, ...pick(CLOTHING_TAGS, tags.get(r.id)),
       }) as Clothing);
     },
 
@@ -124,7 +128,7 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
          LEFT JOIN entry e ON e.outfit_id = o.id AND e.deleted_at IS NULL AND e.date <= ?
          WHERE o.deleted_at IS NULL GROUP BY o.id ORDER BY o.created_at DESC`, clock.today());
       return rows.map((r) => ({
-        id: r.id, name: r.name, notes: r.notes, photoId: r.photo_id, createdAt: r.created_at, clothingIds: items.get(r.id) ?? [],
+        id: r.id, name: r.name, notes: r.notes, photoId: r.photo_id, createdAt: r.created_at, position: r.position, clothingIds: items.get(r.id) ?? [],
         worn: r.worn, lastWorn: r.last_worn, ...pick(OUTFIT_TAGS, tags.get(r.id)),
       }) as Outfit);
     },
@@ -152,6 +156,11 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
 
     setStatus: (id: string, status: Clothing['status']) => write(() => run('UPDATE clothing SET status=?, updated_at=? WHERE id=?', status, clock.now(), id)),
 
+    /** Saves the order of the gallery. ids holds every item, first to last. */
+    setOrder: (table: 'clothing' | 'outfit', ids: string[]) => write(async () => {
+      for (const [i, id] of ids.entries()) await run(`UPDATE ${table} SET position=? WHERE id=? AND position IS NOT ?`, i, id, i);
+    }),
+
     /** Links stay in place, so undo brings the piece back into its outfits. */
     deleteClothing: (id: string) => write(() => softDelete('clothing', [id])),
     restoreClothing: (id: string) => write(() => run('UPDATE clothing SET deleted_at=NULL, updated_at=? WHERE id=?', clock.now(), id)),
@@ -173,10 +182,11 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     setNote: (id: string, note: string) => write(() => run('UPDATE entry SET note=?, updated_at=? WHERE id=?', note.trim(), clock.now(), id)),
     removeEntry: (id: string) => write(() => softDelete('entry', [id])),
 
-    addPhoto: (id: string, width: number, height: number, sourceId: string | null = null) => write(() =>
-      run('INSERT INTO photo (id, width, height, source_id, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, width, height, sourceId, clock.now(), clock.now())),
+    addPhoto: (id: string, width: number, height: number, sourceId: string | null = null, cutout: string | null = null) => write(() =>
+      run('INSERT INTO photo (id, width, height, source_id, cutout, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, width, height, sourceId, cutout, clock.now(), clock.now())),
     /** The photo from before the background was removed, or null if it still has it. */
-    photoSource: async (id: string) => (await all<{ source_id: string | null }>('SELECT source_id FROM photo WHERE id=?', id))[0]?.source_id ?? null,
+    photoSource: async (id: string) =>
+      (await all<{ id: string; cutout: string | null }>('SELECT source_id AS id, cutout FROM photo WHERE id=? AND source_id IS NOT NULL', id))[0] ?? null,
 
     saveWeather: (days: DayWeather[]) => write(async () => {
       for (const d of days)

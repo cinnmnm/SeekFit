@@ -41,7 +41,7 @@ internal fun tidy(values: FloatArray, from: Int, stride: Int, width: Int, height
   return out
 }
 
-private const val FAR = 3f
+private const val FAR = Grid.FAR
 
 /** Connected groups of kept (or left out) cells. */
 private fun areas(d: FloatArray, width: Int, height: Int, kept: Boolean): List<IntArray> {

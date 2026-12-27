@@ -4,12 +4,12 @@ import { CATEGORIES, STATUSES } from '../lib/catalog.ts';
 import { noClothingFilter, type ClothingFilter, type Sort } from '../lib/filters.ts';
 import { Button, Chips, Field, Sheet } from './kit.tsx';
 
-const SORTS: Record<Sort, string> = { newest: 'Newest', most: 'Most worn', least: 'Least worn', recent: 'Last worn' };
+const SORTS: Record<Sort, string> = { own: 'My order', newest: 'Newest', most: 'Most worn', least: 'Least worn', recent: 'Last worn' };
 export const used = (base: string[], values: string[]) => [...base.filter((b) => values.includes(b)), ...new Set(values.filter((v) => v && !base.includes(v)))];
 
 export const SortField = () => {
   const { sort, setSort } = useStore();
-  return <Field label="Sort by"><Chips single options={Object.values(SORTS)} value={[SORTS[sort]]} onChange={([v]) => v && setSort((Object.keys(SORTS) as Sort[]).find((k) => SORTS[k] === v)!)} /></Field>;
+  return <Field label="Sort by"><Chips single options={Object.values(SORTS)} value={[SORTS[sort]]} onChange={([v]) => setSort((Object.keys(SORTS) as Sort[]).find((k) => SORTS[k] === v) ?? 'own')} /></Field>;
 };
 
 /** Filters the wardrobe, or the list given by control. */
