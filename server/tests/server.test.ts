@@ -1,0 +1,103 @@
+/* Runs the real server on an empty database. Usage: POCKETBASE=path/to/pocketbase node --test server/tests/*.test.ts */
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+
+const root = path.join(import.meta.dirname, '..');
+const data = mkdtempSync(path.join(tmpdir(), 'seekfit-server-'));
+const flags = [`--dir=${data}`, `--hooksDir=${path.join(root, 'pb_hooks')}`, `--migrationsDir=${path.join(root, 'pb_migrations')}`];
+const pb = process.env.POCKETBASE!;
+const base = 'http://127.0.0.1:8099';
+const cli = (...a: string[]) => execFileSync(pb, [...a, ...flags], { encoding: 'utf8' });
+const invite = () => cli('invite').trim().split(/\s+/).pop()!;
+const call = async (p: string, body?: unknown, token?: string) => {
+  const form = body instanceof FormData;
+  const r = await fetch(base + p, { method: body ? 'POST' : 'GET', headers: { ...(token && { Authorization: token }), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined });
+  return { status: r.status, json: await r.json().catch(() => null) as any };
+};
+const signUp = (email: string, code: string) => call('/api/collections/users/records', { email, password: 'correct horse', passwordConfirm: 'correct horse', invite: code });
+const signIn = (email: string, password = 'correct horse') => call('/api/collections/users/auth-with-password', { identity: email, password });
+const upload = (table: string, token: string, owner: string, fields: Record<string, string>, type: string, content = 'x') => {
+  const f = new FormData();
+  f.set('owner', owner);
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  f.set('file', new Blob([content], { type }), 'file.bin');
+  return call(`/api/collections/${table}/records`, f, token);
+};
+// The smallest valid PNG.
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const photo = (token: string, owner: string, key: string) => {
+  const f = new FormData();
+  f.set('owner', owner); f.set('key', key); f.set('file', new Blob([png], { type: 'image/png' }), 'p.png');
+  return call('/api/collections/photos/records', f, token);
+};
+
+let server: ReturnType<typeof spawn>;
+const codes: string[] = [];
+before(async () => {
+  cli('migrate', 'up');
+  codes.push(invite(), invite());
+  server = spawn(pb, ['serve', '--http=127.0.0.1:8099', ...flags], { stdio: 'ignore' });
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/api/health')).ok) return; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 100)); }
+  throw new Error('the server did not start');
+});
+after(async () => { server.kill(); await new Promise((r) => setTimeout(r, 500)); rmSync(data, { recursive: true, force: true }); });
+
+let ann: { token: string; id: string }, bob: { token: string; id: string };
+test('an account needs an unused invitation code', async () => {
+  assert.match(codes[0], /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  assert.equal((await signUp('ann@example.com', 'WRONG-CODES')).status, 400);
+  assert.equal((await call('/api/collections/users/records', { email: 'ann@example.com', password: 'short', passwordConfirm: 'short', invite: codes[0] })).status, 400);
+  assert.equal((await signUp('ann@example.com', codes[0].toLowerCase())).status, 200, 'a failed attempt does not spend the code');
+  const again = await signUp('eve@example.com', codes[0]);
+  assert.equal(again.status, 400);
+  assert.match(again.json.message, /invitation/);
+  assert.equal((await signUp('bob@example.com', codes[1])).status, 200);
+  assert.notEqual((await call('/api/collections/invites/records')).status, 200);
+});
+test('signing in again ends the earlier session, a wrong password does not', async () => {
+  const first = await signIn('ann@example.com');
+  assert.equal(first.status, 200);
+  assert.equal((await signIn('ann@example.com', 'wrong password')).status, 400);
+  assert.equal((await call('/api/seekfit/peek', { email: 'ann@example.com', password: 'correct horse' })).json.backup, null);
+  assert.equal((await call('/api/collections/users/auth-refresh', {}, first.json.token)).status, 200);
+  const second = await signIn('ann@example.com');
+  assert.equal((await call('/api/collections/users/auth-refresh', {}, first.json.token)).status, 401);
+  ann = { token: second.json.token, id: second.json.record.id };
+  const b = await signIn('bob@example.com');
+  bob = { token: b.json.token, id: b.json.record.id };
+});
+test('nobody sees or writes another person\'s data', async () => {
+  assert.equal((await photo(ann.token, ann.id, 'p1')).status, 200);
+  assert.equal((await photo(ann.token, ann.id, 'p1')).status, 400, 'the same photo twice');
+  assert.equal((await photo(bob.token, bob.id, 'p1')).status, 200, 'the same key for someone else');
+  assert.equal((await photo(bob.token, ann.id, 'p2')).status, 400);
+  const made = await upload('backups', ann.token, ann.id, { clothes: '2', outfits: '1' }, 'application/gzip');
+  assert.equal(made.status, 200);
+  assert.equal((await call('/api/collections/backups/records', undefined, bob.token)).json.totalItems, 0);
+  assert.equal((await call('/api/collections/photos/records', undefined, bob.token)).json.totalItems, 1);
+  assert.equal((await call('/api/collections/photos/records')).json.totalItems, 0);
+  const file = `/api/files/backups/${made.json.id}/${made.json.file}`;
+  assert.notEqual((await fetch(base + file)).status, 200);
+  const key = (t: string) => call('/api/files/token', {}, t).then((r) => r.json.token);
+  assert.notEqual((await fetch(`${base}${file}?token=${await key(bob.token)}`)).status, 200);
+  assert.equal(await (await fetch(`${base}${file}?token=${await key(ann.token)}`)).text(), 'x');
+});
+test('old backups are cleared, the newest stay', async () => {
+  let last = '';
+  for (let i = 0; i < 6; i++) last = (await upload('backups', ann.token, ann.id, { clothes: String(i), outfits: '0' }, 'application/gzip')).json.id;
+  const list = (await call('/api/collections/backups/records?sort=-created', undefined, ann.token)).json;
+  assert.equal(list.totalItems, 3);
+  const peek = (await call('/api/seekfit/peek', { email: 'ann@example.com', password: 'correct horse' })).json.backup;
+  assert.equal(peek.id, last);
+  assert.equal(peek.clothes, 5);
+});
+test('deleting an account deletes everything in it', async () => {
+  const r = await fetch(`${base}/api/collections/users/records/${ann.id}`, { method: 'DELETE', headers: { Authorization: ann.token } });
+  assert.equal(r.status, 204);
+  assert.equal((await signIn('ann@example.com')).status, 400);
+  assert.equal((await call('/api/collections/photos/records', undefined, bob.token)).json.totalItems, 1);
+});
