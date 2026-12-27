@@ -14,12 +14,13 @@ An Android app for your wardrobe: keep photos of your clothes, combine them into
 - **Calendar**: outfits and weather for each day, with notes and more than one outfit a day
 - **Weather switch**: when you plan a day, show only outfits that match its weather
 - **Statistics**: times worn, last worn, cost per wear, and clothes you have not worn
+- **Accounts and backup**: optional, by invitation, with automatic backup to your own [server](server) and everything back on a new phone
 
 Everything is stored on the phone and works offline.
 
 ## Not done yet
 
-Accounts and backup, photo background removal and colour adjustment, export, dark theme, and the second-hand shop map.
+Photo background removal and colour adjustment, export, dark theme, and the second-hand shop map.
 
 ## Development
 
