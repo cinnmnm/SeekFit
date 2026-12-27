@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
+import { photosIn } from '../src/lib/cloud.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
 import { dragCrop, fitIn, toPixels, WHOLE, type Grip } from '../src/lib/crop.ts';
@@ -235,4 +236,29 @@ test('a snapshot brings back the whole wardrobe, and a bad one changes nothing',
   assert.deepEqual(await b.repo.entries('2026-06-01', '2026-06-30'), await a.repo.entries('2026-06-01', '2026-06-30'));
   assert.deepEqual(await b.repo.settings(), { columns: '4', 'cloud.owner': 'phone b' });
   assert.deepEqual(JSON.parse(JSON.stringify(await b.repo.snapshot())).tables.clothing, snapshot.tables.clothing);
+});
+
+test('a photo without its background keeps the original, also in the backup', async () => {
+  const { repo } = await setup();
+  await repo.addPhoto('whole', 100, 200);
+  await repo.addPhoto('cut', 60, 80, 'whole');
+  await repo.addPhoto('unused', 1, 1);
+  const id = await repo.saveClothing(piece('Coat', { photoId: 'cut' }));
+  assert.equal(await repo.photoSource('cut'), 'whole');
+  assert.equal(await repo.photoSource('whole'), null);
+
+  const snapshot = JSON.parse(JSON.stringify(await repo.snapshot()));
+  assert.deepEqual(photosIn(snapshot).sort(), ['cut', 'whole']);
+  const phone = await setup();
+  await phone.repo.restoreSnapshot(snapshot);
+  // Replacing it once more must also work with photos that refer to each other.
+  await phone.repo.restoreSnapshot(snapshot);
+  assert.equal(await phone.repo.photoSource('cut'), 'whole');
+
+  // A backup from before this existed has no such column.
+  for (const p of snapshot.tables.photo) delete p.source_id;
+  assert.deepEqual(photosIn({ ...snapshot, version: 1 }), ['cut']);
+  await phone.repo.restoreSnapshot({ ...snapshot, version: 1 });
+  assert.equal(await phone.repo.photoSource('cut'), null);
+  assert.equal((await phone.repo.clothes())[0].id, id);
 });

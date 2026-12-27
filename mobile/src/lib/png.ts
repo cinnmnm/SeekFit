@@ -37,8 +37,9 @@ export const decodePng = (file: Uint8Array): Pixels => {
   return { width, height, channels, data };
 };
 
-/** x and y go from 0 to 1. */
-export const pixelAt = ({ width, height, channels, data }: Pixels, x: number, y: number): [number, number, number] => {
+/** x and y go from 0 to 1. Null where the background was removed. */
+export const pixelAt = ({ width, height, channels, data }: Pixels, x: number, y: number): [number, number, number] | null => {
   const i = (Math.min(height - 1, Math.floor(y * height)) * width + Math.min(width - 1, Math.floor(x * width))) * channels;
+  if (channels === 4 && data[i + 3] < 128) return null;
   return [data[i], data[i + 1], data[i + 2]];
 };

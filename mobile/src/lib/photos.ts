@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import type { Repo } from '../data/repo.ts';
 import { toPixels, type Rect } from './crop.ts';
 
 /** Photos live in the app's permanent storage. Only ids are saved, because the full path can change after an update. */
@@ -23,12 +24,24 @@ const store = async (source: string, max: number, quality: number, target: File)
 };
 
 /** Copies a picked or taken picture into permanent storage, with a small version for the galleries. */
-export const importPhoto = async (uri: string) => {
+const importPhoto = async (uri: string) => {
   const id = randomUUID();
   const full = new File(dir('photos'), `${id}.webp`);
   const size = await store(uri, 2048, 0.88, full);
   await store(full.uri, 600, 0.8, new File(dir('thumbs'), `${id}.webp`));
   return { id, ...size };
+};
+
+/** A photo that is not saved yet. If its background was removed, the photo from before comes along: a new file or one that is already saved. */
+export type NewPhoto = { uri: string; source: { uri: string } | { id: string } | null };
+
+export const savePhoto = async (repo: Repo, { uri, source }: NewPhoto) => {
+  let sourceId: string | null = null;
+  if (source && 'id' in source) sourceId = source.id;
+  else if (source) { const s = await importPhoto(source.uri); await repo.addPhoto(s.id, s.width, s.height); sourceId = s.id; }
+  const p = await importPhoto(uri);
+  await repo.addPhoto(p.id, p.width, p.height, sourceId);
+  return p.id;
 };
 
 /** Puts a photo from a backup in place under its old id. The large one comes last, because it marks the photo as complete. */

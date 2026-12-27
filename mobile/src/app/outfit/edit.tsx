@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
 import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts';
-import { importPhoto } from '../../lib/photos.ts';
+import { savePhoto, type NewPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
 import { Button, C, Chips, Cover, Field, Header, Icon, Input, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
@@ -18,18 +18,17 @@ export default function EditOutfit() {
   const bottom = useBottomInset();
   const source = outfitById.get(id ?? copy ?? '');
   const [o, setO] = useState<OutfitInput>(source ? (copy ? { ...source, photoId: null, name: source.name && `${source.name} copy` } : source) : blank);
-  const [uri, setUri] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<NewPhoto | null>(null);
   const [picker, setPicker] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<OutfitInput>) => setO((p) => ({ ...p, ...x }));
   const own = (k: 'styles' | 'occasions' | 'tags', base: string[]) => [...new Set([...base, ...outfits.flatMap((x) => x[k])])];
-  const ready = !!(uri || o.photoId || o.clothingIds.length);
+  const ready = !!(photo || o.photoId || o.clothingIds.length);
 
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
-      let photoId = o.photoId;
-      if (uri) { const p = await importPhoto(uri); await r.addPhoto(p.id, p.width, p.height); photoId = p.id; }
+      const photoId = photo ? await savePhoto(r, photo) : o.photoId;
       const key = await r.saveOutfit({ ...o, photoId }, id);
       if (date) await r.addEntry(date, key);
       return key;
@@ -43,10 +42,10 @@ export default function EditOutfit() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
-        <PhotoField label="Outfit photo" ratio={OUTFIT_RATIO} uri={uri} photoId={o.photoId} onChange={setUri} onRemove={() => { setUri(null); set({ photoId: null }); }}>
+        <PhotoField label="Outfit photo" ratio={OUTFIT_RATIO} photo={photo} photoId={o.photoId} onChange={setPhoto} onRemove={() => { setPhoto(null); set({ photoId: null }); }}>
           <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
         </PhotoField>
-        {!uri && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}
+        {!photo && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}
         <Field label="Clothes">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {o.clothingIds.map((c) => clothingById.get(c)).filter((c) => !!c).map((c) => (

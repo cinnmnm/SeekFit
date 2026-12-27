@@ -35,6 +35,8 @@ const MIGRATIONS = [
    CREATE INDEX entry_date ON entry(date);
    CREATE INDEX entry_outfit ON entry(outfit_id);
    CREATE INDEX outfit_item_clothing ON outfit_item(clothing_id);`,
+  // The photo before its background was removed.
+  `ALTER TABLE photo ADD COLUMN source_id TEXT REFERENCES photo(id);`,
 ];
 
 const CLOTHING_TAGS = { color: 'colors', material: 'materials', care: 'care', tag: 'tags' } as const;
@@ -171,8 +173,10 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     setNote: (id: string, note: string) => write(() => run('UPDATE entry SET note=?, updated_at=? WHERE id=?', note.trim(), clock.now(), id)),
     removeEntry: (id: string) => write(() => softDelete('entry', [id])),
 
-    addPhoto: (id: string, width: number, height: number) => write(() =>
-      run('INSERT INTO photo (id, width, height, created_at, updated_at) VALUES (?,?,?,?,?)', id, width, height, clock.now(), clock.now())),
+    addPhoto: (id: string, width: number, height: number, sourceId: string | null = null) => write(() =>
+      run('INSERT INTO photo (id, width, height, source_id, created_at, updated_at) VALUES (?,?,?,?,?,?)', id, width, height, sourceId, clock.now(), clock.now())),
+    /** The photo from before the background was removed, or null if it still has it. */
+    photoSource: async (id: string) => (await all<{ source_id: string | null }>('SELECT source_id FROM photo WHERE id=?', id))[0]?.source_id ?? null,
 
     saveWeather: (days: DayWeather[]) => write(async () => {
       for (const d of days)

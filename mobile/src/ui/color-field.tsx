@@ -69,7 +69,7 @@ function FromPhoto({ uri, onPick }: { uri: string; onPick: (hex: string) => void
     <View style={{ gap: 10 }}>
       <Txt size={14} color={C.soft}>Touch the photo and drag to the colour you want.</Txt>
       <DragArea label="Photo" style={{ alignSelf: 'center', aspectRatio: ratio, ...(ratio > 1 ? { width: '100%' } : { height: 320 }) }}
-        onMove={(x, y) => { const hex = rgbToHex(...pixelAt(pixels, x, y)); setPoint({ x, y, hex }); onPick(hex); }}>
+        onMove={(x, y) => { const at = pixelAt(pixels, x, y); if (!at) return; const hex = rgbToHex(...at); setPoint({ x, y, hex }); onPick(hex); }}>
         <Image source={{ uri }} contentFit="fill" style={StyleSheet.absoluteFill} />
         {point && <Knob {...point} color={point.hex} />}
         {/* The finger hides the spot, so the colour is also shown above it. */}

@@ -1,0 +1,388 @@
+package expo.modules.seekfitcutout
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+private sealed interface Step
+private class TapStep(val tap: Tap) : Step
+private class Stroke(val path: Path, val width: Float, val keep: Boolean) : Step
+
+@SuppressLint("ViewConstructor")
+class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  /** busy: "opening" (reading the photo), "finding" or empty. ready: taps work. */
+  val onChange by EventDispatcher()
+  val onProblem by EventDispatcher()
+
+  var brush = false
+  var keep = true
+  /** Width on the screen, so that zooming in makes the brush finer. */
+  var brushSize = 32f
+
+  private val worker = Executors.newSingleThreadExecutor()
+  private val segmenter = Segmenter(context.applicationContext)
+  private var uri: String? = null
+  private var photo: Bitmap? = null
+  private var ready = false
+  private var failed = false
+  private var finding = 0
+  private var closed = false
+
+  private val steps = mutableListOf<Step>()
+  /** What the taps chose, before the brush. Null keeps the whole photo. */
+  private var found: ByteArray? = null
+  private var mask: Bitmap? = null
+  private var maskCanvas: Canvas? = null
+
+  private val matrix = Matrix()
+  private val inverse = Matrix()
+  private var fitted = false
+  private val density = resources.displayMetrics.density
+  private val slop = ViewConfiguration.get(context).scaledTouchSlop
+
+  private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val faint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 70 }
+  /** Draws the photo only where the mask was drawn before. The other way round, Android ignores empty mask pixels when saving. */
+  private val inside = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) }
+  private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+
+  init { setWillNotDraw(false) }
+
+  fun open(value: String) {
+    if (value == uri) return
+    uri = value
+    work {
+      val p = decode(value)
+      post {
+        if (closed) return@post
+        photo = p
+        mask = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ALPHA_8).also { maskCanvas = Canvas(it) }
+        rebuild()
+        fit()
+        tell()
+      }
+      segmenter.read(p)
+      post { ready = true; tell() }
+    }
+    tell()
+  }
+
+  private fun decode(value: String): Bitmap {
+    val u = Uri.parse(value)
+    val limit = { w: Int, h: Int -> min(1f, MAX_SIDE / max(w, h)) }
+    if (Build.VERSION.SDK_INT >= 28) {
+      return ImageDecoder.decodeBitmap(if (u.scheme == "file") ImageDecoder.createSource(File(u.path!!)) else ImageDecoder.createSource(context.contentResolver, u)) { d, info, _ ->
+        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val s = limit(info.size.width, info.size.height)
+        if (s < 1) d.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
+      }
+    }
+    @Suppress("DEPRECATION")
+    val full = MediaStore.Images.Media.getBitmap(context.contentResolver, u)
+    val s = limit(full.width, full.height)
+    return if (s < 1) Bitmap.createScaledBitmap(full, (full.width * s).roundToInt(), (full.height * s).roundToInt(), true) else full
+  }
+
+  private fun work(job: () -> Unit) {
+    if (closed) return
+    worker.execute {
+      try { job() } catch (e: Throwable) {
+        // Also catches running out of memory, which the brush survives.
+        post { if (!ready) failed = true; finding = 0; onProblem(mapOf("message" to (e.message ?: e.toString()))); tell() }
+      }
+    }
+  }
+
+  private fun tell() {
+    onChange(mapOf("busy" to (if (!ready && !failed) "opening" else if (finding > 0) "finding" else ""), "ready" to ready, "steps" to steps.size))
+  }
+
+  fun undo() {
+    if (steps.isEmpty()) return
+    if (steps.removeAt(steps.lastIndex) is TapStep) find() else { rebuild(); invalidate() }
+    tell()
+  }
+
+  private fun find() {
+    val p = photo ?: return
+    val taps = steps.filterIsInstance<TapStep>().map { it.tap }
+    // Only "remove" taps have nothing to start from.
+    if (taps.none { it.keep }) { found = null; rebuild(); invalidate(); return }
+    finding++
+    work {
+      val m = segmenter.segment(taps, p.width, p.height)
+      post {
+        finding = max(0, finding - 1)
+        // A newer tap is already on its way.
+        if (finding == 0 && !closed) { found = m; rebuild(); invalidate() }
+        tell()
+      }
+    }
+  }
+
+  /** The taps' choice first, then every brush stroke on top, so corrections by hand always win. */
+  private fun rebuild() {
+    val m = mask ?: return
+    val f = found
+    if (f == null) m.eraseColor(Color.BLACK) else {
+      if (m.rowBytes == m.width) m.copyPixelsFromBuffer(ByteBuffer.wrap(f)) else {
+        val padded = ByteArray(m.rowBytes * m.height)
+        for (y in 0 until m.height) System.arraycopy(f, y * m.width, padded, y * m.rowBytes, m.width)
+        m.copyPixelsFromBuffer(ByteBuffer.wrap(padded))
+      }
+    }
+    for (s in steps) if (s is Stroke) paint(s)
+  }
+
+  private fun paint(s: Stroke) {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      style = Paint.Style.STROKE
+      strokeCap = Paint.Cap.ROUND
+      strokeJoin = Paint.Join.ROUND
+      strokeWidth = s.width
+      color = Color.BLACK
+      if (!s.keep) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    }
+    maskCanvas?.drawPath(s.path, p)
+  }
+
+  // Zoom and touch
+
+  private fun scaleNow() = FloatArray(9).let { matrix.getValues(it); it[Matrix.MSCALE_X] }
+
+  private fun fitScale(): Float {
+    val p = photo ?: return 1f
+    return min((width - 2 * EDGE * density) / p.width, (height - 2 * EDGE * density) / p.height)
+  }
+
+  private fun fit() {
+    val p = photo ?: return
+    if (width == 0 || height == 0) return
+    val s = fitScale()
+    matrix.setScale(s, s)
+    matrix.postTranslate((width - p.width * s) / 2, (height - p.height * s) / 2)
+    fitted = true
+    invalidate()
+  }
+
+  /** Keeps the photo in the middle when it is small and on the screen when it is large. */
+  private fun settle() {
+    val p = photo ?: return
+    val r = RectF(0f, 0f, p.width.toFloat(), p.height.toFloat())
+    matrix.mapRect(r)
+    val m = EDGE * density
+    val dx = if (r.width() <= width - 2 * m) width / 2f - r.centerX() else if (r.left > m) m - r.left else if (r.right < width - m) width - m - r.right else 0f
+    val dy = if (r.height() <= height - 2 * m) height / 2f - r.centerY() else if (r.top > m) m - r.top else if (r.bottom < height - m) height - m - r.bottom else 0f
+    matrix.postTranslate(dx, dy)
+    invalidate()
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    val p = photo ?: return
+    // The scale that fitted before the size changed: not zoomed, so fit again.
+    val before = min((oldw - 2 * EDGE * density) / p.width, (oldh - 2 * EDGE * density) / p.height)
+    if (!fitted || scaleNow() <= before * 1.01f) fit() else settle()
+  }
+
+  private var line: Stroke? = null
+  private var fingers = 0
+  private var moved = false
+  private var startX = 0f
+  private var startY = 0f
+  private var lastX = 0f
+  private var lastY = 0f
+  /** Distance between the first two fingers, or 0. */
+  private var lastSpan = 0f
+
+  private fun toPhoto(x: Float, y: Float): FloatArray {
+    matrix.invert(inverse)
+    return floatArrayOf(x, y).also { inverse.mapPoints(it) }
+  }
+
+  @SuppressLint("ClickableViewAccessibility")
+  override fun onTouchEvent(e: MotionEvent): Boolean {
+    val p = photo ?: return true
+    val lifted = if (e.actionMasked == MotionEvent.ACTION_POINTER_UP) e.actionIndex else -1
+    var cx = 0f
+    var cy = 0f
+    val count = e.pointerCount - if (lifted >= 0) 1 else 0
+    for (i in 0 until e.pointerCount) if (i != lifted) { cx += e.getX(i) / count; cy += e.getY(i) / count }
+
+    val span = if (count >= 2 && lifted < 0) hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)) else 0f
+
+    when (e.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        parent?.requestDisallowInterceptTouchEvent(true)
+        fingers = 1
+        moved = false
+        startX = cx
+        startY = cy
+        if (brush) {
+          val (x, y) = toPhoto(cx, cy)
+          // The tiny line makes a dot when the finger does not move.
+          line = Stroke(Path().apply { moveTo(x, y); lineTo(x + 0.1f, y) }, brushSize * density / scaleNow(), keep).also { paint(it) }
+        }
+      }
+      MotionEvent.ACTION_POINTER_DOWN -> {
+        fingers = max(fingers, e.pointerCount)
+        // The second finger means zooming, so what the first one painted goes away.
+        if (line != null) { line = null; rebuild() }
+      }
+      MotionEvent.ACTION_MOVE -> {
+        if (hypot(cx - startX, cy - startY) > slop) moved = true
+        val l = line
+        if (l != null) {
+          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { l.path.lineTo(it[0], it[1]) }
+          val to = toPhoto(cx, cy)
+          l.path.lineTo(to[0], to[1])
+          // Only the new piece, so that long strokes stay quick.
+          val piece = Path()
+          toPhoto(lastX, lastY).let { piece.moveTo(it[0], it[1]) }
+          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { piece.lineTo(it[0], it[1]) }
+          piece.lineTo(to[0], to[1])
+          paint(Stroke(piece, l.width, l.keep))
+        } else if (moved || fingers > 1) {
+          matrix.postTranslate(cx - lastX, cy - lastY)
+          if (span > 0 && lastSpan > 0) {
+            val now = scaleNow()
+            val f = (now * span / lastSpan).coerceIn(fitScale(), max(fitScale(), 6 * density)) / now
+            matrix.postScale(f, f, cx, cy)
+          }
+          settle()
+        }
+      }
+      MotionEvent.ACTION_UP -> {
+        val l = line
+        line = null
+        if (l != null) { steps.add(l); tell() }
+        else if (!brush && !failed && fingers == 1 && !moved) {
+          val (x, y) = toPhoto(cx, cy)
+          if (x >= 0 && y >= 0 && x < p.width && y < p.height) { steps.add(TapStep(Tap(x, y, keep))); find(); tell() }
+        }
+      }
+      MotionEvent.ACTION_CANCEL -> if (line != null) { line = null; rebuild() }
+    }
+    lastX = cx
+    lastY = cy
+    lastSpan = span
+    invalidate()
+    return true
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+    val p = photo ?: return
+    val m = mask ?: return
+    canvas.save()
+    canvas.concat(matrix)
+    canvas.drawBitmap(p, 0f, 0f, faint)
+    canvas.saveLayer(0f, 0f, p.width.toFloat(), p.height.toFloat(), null)
+    canvas.drawBitmap(m, 0f, 0f, smooth)
+    canvas.drawBitmap(p, 0f, 0f, inside)
+    canvas.restore()
+    canvas.restore()
+    for (s in steps) if (s is TapStep) {
+      val at = floatArrayOf(s.tap.x, s.tap.y)
+      matrix.mapPoints(at)
+      dot.color = Color.WHITE
+      canvas.drawCircle(at[0], at[1], 8 * density, dot)
+      dot.color = if (s.tap.keep) KEEP else REMOVE
+      canvas.drawCircle(at[0], at[1], 6 * density, dot)
+    }
+    if (line != null) {
+      dot.color = Color.WHITE
+      dot.style = Paint.Style.STROKE
+      dot.strokeWidth = 2 * density
+      canvas.drawCircle(lastX, lastY, brushSize * density / 2, dot)
+      dot.style = Paint.Style.FILL
+    }
+  }
+
+  /**
+   * Saves what is left without the empty space around it. The result has the shape of its gallery tile (width / height),
+   * so nothing is cut off there. Returns the address of a temporary file.
+   */
+  fun save(ratio: Float, done: (Result<String>) -> Unit) {
+    val p = photo
+    val m = mask?.copy(Bitmap.Config.ALPHA_8, false)
+    if (p == null || m == null) return done(Result.failure(IllegalStateException("The photo is not ready yet.")))
+    worker.execute {
+      done(runCatching {
+        val b = bounds(m) ?: throw IllegalStateException("Nothing is left of the photo. Bring something back first.")
+        val margin = max(b.width(), b.height()) * 0.04f
+        var w = b.width() + 2 * margin
+        var h = b.height() + 2 * margin
+        if (w / h > ratio) h = w / ratio else w = h * ratio
+        val s = min(1f, MAX_SIDE / max(w, h))
+        val out = Bitmap.createBitmap((w * s).roundToInt().coerceAtLeast(1), (h * s).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.scale(s, s)
+        c.translate(w / 2 - b.centerX(), h / 2 - b.centerY())
+        c.drawBitmap(m, 0f, 0f, smooth)
+        c.drawBitmap(p, 0f, 0f, inside)
+        val file = File(context.cacheDir, "cutout-${UUID.randomUUID()}.webp")
+        @Suppress("DEPRECATION")
+        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+        file.outputStream().use { out.compress(format, 95, it) }
+        out.recycle()
+        Uri.fromFile(file).toString()
+      })
+    }
+  }
+
+  private fun bounds(m: Bitmap): RectF? {
+    val bytes = ByteArray(m.rowBytes * m.height)
+    m.copyPixelsToBuffer(ByteBuffer.wrap(bytes))
+    var l = m.width
+    var t = m.height
+    var r = -1
+    var b = -1
+    for (y in 0 until m.height) for (x in 0 until m.width) if ((bytes[y * m.rowBytes + x].toInt() and 255) > 100) {
+      if (x < l) l = x
+      if (x > r) r = x
+      if (y < t) t = y
+      b = y
+    }
+    return if (r < 0) null else RectF(l.toFloat(), t.toFloat(), r + 1f, b + 1f)
+  }
+
+  fun close() {
+    if (closed) return
+    closed = true
+    worker.execute { segmenter.close() }
+    worker.shutdown()
+  }
+
+  private companion object {
+    const val MAX_SIDE = 2048f
+    const val EDGE = 20
+    val KEEP = Color.parseColor("#2E7D4F")
+    val REMOVE = Color.parseColor("#B3261E")
+  }
+}

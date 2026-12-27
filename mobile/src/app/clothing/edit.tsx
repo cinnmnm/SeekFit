@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
 import { CATEGORIES, MATERIALS, SIZES } from '../../lib/catalog.ts';
-import { importPhoto, photoUri } from '../../lib/photos.ts';
+import { photoUri, savePhoto, type NewPhoto } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
 import { ColorField } from '../../ui/color-field.tsx';
@@ -25,7 +25,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const bottom = useBottomInset();
   const old = id ? clothingById.get(id) : undefined;
   const [c, setC] = useState<ClothingInput>(old ?? blank);
-  const [uri, setUri] = useState<string | null>(id ? null : photoQueue.uris[0] ?? null);
+  const [photo, setPhoto] = useState<NewPhoto | null>(!id && photoQueue.uris[0] ? { uri: photoQueue.uris[0], source: null } : null);
   const [price, setPrice] = useState(old?.price?.toString() ?? '');
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<ClothingInput>) => setC((p) => ({ ...p, ...x }));
@@ -33,14 +33,13 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
 
   const amount = price.trim() ? Number(price.trim().replace(',', '.')) : null;
   const badPrice = amount !== null && !(amount >= 0);
-  const hasPhoto = !!(uri || c.photoId);
+  const hasPhoto = !!(photo || c.photoId);
   const missing = !hasPhoto ? 'Add a photo' : !c.category ? 'Choose a category' : badPrice ? 'Check the price' : null;
 
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
-      let photoId = c.photoId;
-      if (uri) { const p = await importPhoto(uri); await r.addPhoto(p.id, p.width, p.height); photoId = p.id; }
+      const photoId = photo ? await savePhoto(r, photo) : c.photoId;
       return r.saveClothing({ ...c, photoId, price: amount }, id);
     });
     setBusy(false);
@@ -51,10 +50,10 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit clothes' : photoQueue.total > 1 ? `New clothes, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New clothes'} onBack={() => { photoQueue.uris = []; router.back(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
-        <PhotoField label="Photo" uri={uri} photoId={c.photoId} onChange={setUri} />
+        <PhotoField label="Photo" photo={photo} photoId={c.photoId} onChange={setPhoto} />
         <Field label="Category"><Chips single options={CATEGORIES} own="Other" value={c.category ? [c.category] : []} onChange={([v]) => set({ category: v ?? '' })} /></Field>
         <Field label="Name" hint="optional"><Input value={c.name} onChangeText={(name) => set({ name })} placeholder="For example, blue linen shirt" maxLength={60} /></Field>
-        <ColorField value={c.colors} onChange={(colors) => set({ colors })} photo={uri ?? (c.photoId && photoUri(c.photoId, 'full'))} />
+        <ColorField value={c.colors} onChange={(colors) => set({ colors })} photo={photo?.uri ?? (c.photoId && photoUri(c.photoId, 'full'))} />
         <Field label="Size"><Chips single options={SIZES} own="Other size" value={c.size ? [c.size] : []} onChange={([v]) => set({ size: v ?? '' })} /></Field>
         <Field label="Material"><Chips options={MATERIALS} own="Other" value={c.materials} onChange={(materials) => set({ materials })} /></Field>
         <Field label="Your tags"><Chips options={ownTags} own="New tag" value={c.tags} onChange={(tags) => set({ tags })} /></Field>

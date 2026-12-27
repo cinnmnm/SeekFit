@@ -14,13 +14,14 @@ An Android app for your wardrobe: keep photos of your clothes, combine them into
 - **Calendar**: outfits and weather for each day, with notes and more than one outfit a day
 - **Weather switch**: when you plan a day, show only outfits that match its weather
 - **Statistics**: times worn, last worn, cost per wear, and clothes you have not worn
+- **Background removal**: tap a piece of clothing to cut it out, on the phone itself, and fix it with a brush
 - **Accounts and backup**: optional, by invitation, with automatic backup to your own [server](server) and everything back on a new phone
 
 Everything is stored on the phone and works offline.
 
 ## Not done yet
 
-Photo background removal and colour adjustment, export, dark theme, and the second-hand shop map.
+Photo colour adjustment, export, dark theme, and the second-hand shop map.
 
 ## Development
 
@@ -29,7 +30,7 @@ You need Node.js 22.13 or newer and the Android SDK.
 ```sh
 cd mobile
 npm install
-npm start          # then open it in Expo Go or an emulator
+npm start          # then open it in Expo Go or an emulator (without background removal)
 npm run typecheck
 npm test
 ```
@@ -40,6 +41,7 @@ npm test
 | `src/ui` | Shared interface parts |
 | `src/data` | Local SQLite database and app state |
 | `src/lib` | Dates, filters, weather and photos |
+| `modules/cutout` | Native Android part of the background removal, with its model |
 | `tests` | Tests for the logic and the database |
 
 Weather data by [Open-Meteo](https://open-meteo.com/).
