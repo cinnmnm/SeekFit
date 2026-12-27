@@ -44,3 +44,6 @@ frontend/.vscode
 TODO
 .venv
 .vscode
+# Build output of our own native modules
+mobile/modules/*/android/build/
+mobile/modules/*/android/.cxx/

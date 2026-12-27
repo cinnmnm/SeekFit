@@ -100,6 +100,6 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => hold(null), [hold]);
 
   const saved = settings[LAST];
-  const lastBackup = doneAt ?? (saved ? JSON.parse(saved).at : null);
+  const lastBackup = doneAt ?? ((saved && JSON.parse(saved)?.at) || null);
   return <CloudCtx.Provider value={{ cloud, session, status, ended, lastBackup, start, signOut, backUpNow }}>{children}</CloudCtx.Provider>;
 }

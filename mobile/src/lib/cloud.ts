@@ -37,9 +37,11 @@ export const createCloud = (base: string, files: Files) => {
   const call = async (method: string, path: string, body?: object | FormData | null, token?: string) => {
     let r: Response;
     const form = body instanceof FormData;
+    // React Native itself would wait forever.
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), form ? 180_000 : 30_000);
     try {
-      r = await fetch(base + path, { method, headers: { ...(token ? { Authorization: token } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined });
-    } catch (cause) { throw new Offline('The backup server could not be reached. Please check your internet connection.', { cause }); }
+      r = await fetch(base + path, { method, headers: { ...(token ? { Authorization: token } : {}), ...(body && !form ? { 'Content-Type': 'application/json' } : {}) }, body: form ? body : body ? JSON.stringify(body) : undefined, signal: stop.signal });
+    } catch (cause) { throw new Offline('The backup server could not be reached. Please check your internet connection.', { cause }); } finally { clearTimeout(timer); }
     const json: any = await r.json().catch(() => null);
     if (r.ok) return json;
     if (r.status === 401) throw new SignedOut('You are signed out.');
