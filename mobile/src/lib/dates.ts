@@ -34,6 +34,12 @@ export const shortDay = (day: Day) => {
   return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`;
 };
 
+/** A moment from the server, such as "2026-12-27 21:15:06.123Z", in local time. */
+export const momentText = (utc: string) => {
+  const d = new Date(utc.replace(' ', 'T'));
+  return `${relativeDay(toDay(d)).replace(/^[TY]/, (c) => c.toLowerCase())}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 export const relativeDay = (day: Day, now: Day = today()): string => {
   const n = daysBetween(day, now);
   if (n === 0) return 'Today';

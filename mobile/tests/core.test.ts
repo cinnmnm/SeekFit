@@ -207,3 +207,32 @@ test('crop pixels stay inside the photo', () => {
   const p = toPixels({ x: 0.9999, y: 0.5, w: 0.1, h: 0.50001 }, 101, 33);
   assert.ok(p.originX + p.width <= 101 && p.originY + p.height <= 33 && p.width >= 1);
 });
+
+test('a snapshot brings back the whole wardrobe, and a bad one changes nothing', async () => {
+  const a = await setup(), b = await setup();
+  await a.repo.addPhoto('ph1', 3, 4);
+  const shirt = await a.repo.saveClothing(piece('Shirt', { photoId: 'ph1', colors: ['Blue'], price: 12.5 }));
+  const gone = await a.repo.saveClothing(piece('Gone'));
+  const o = await a.repo.saveOutfit(look('Office', [shirt, gone], { styles: ['Formal'] }));
+  await a.repo.deleteClothing(gone);
+  await a.repo.setNote(await a.repo.addEntry('2026-06-09', o), 'rainy');
+  await a.repo.saveWeather([{ date: '2026-06-09', code: 1, tMin: 1, tMax: 2, rain: 0, wind: 0 }, { date: '2026-06-12', code: 1, tMin: 1, tMax: 2, rain: 0, wind: 0 }]);
+  await a.repo.setSetting('columns', '4');
+  await a.repo.setSetting('cloud.last', 'phone a');
+  await b.repo.saveClothing(piece('Old piece'));
+  await b.repo.setSetting('cloud.owner', 'phone b');
+  const snapshot = JSON.parse(JSON.stringify(await a.repo.snapshot()));
+  assert.equal(snapshot.tables.day_weather.length, 1);
+
+  const before = await b.repo.clothes();
+  await assert.rejects(b.repo.restoreSnapshot({ ...snapshot, version: 999 }), /newer version/);
+  await assert.rejects(b.repo.restoreSnapshot({ ...snapshot, tables: { ...snapshot.tables, clothing: [{ id: 'x' }] } }));
+  assert.deepEqual(await b.repo.clothes(), before);
+
+  await b.repo.restoreSnapshot(snapshot);
+  assert.deepEqual(await b.repo.clothes(), await a.repo.clothes());
+  assert.deepEqual(await b.repo.outfits(), await a.repo.outfits());
+  assert.deepEqual(await b.repo.entries('2026-06-01', '2026-06-30'), await a.repo.entries('2026-06-01', '2026-06-30'));
+  assert.deepEqual(await b.repo.settings(), { columns: '4', 'cloud.owner': 'phone b' });
+  assert.deepEqual(JSON.parse(JSON.stringify(await b.repo.snapshot())).tables.clothing, snapshot.tables.clothing);
+});

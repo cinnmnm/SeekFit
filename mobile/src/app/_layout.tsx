@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createRepo } from '../data/repo.ts';
+import { CloudProvider } from '../data/cloud.tsx';
 import { StoreProvider } from '../data/store.tsx';
 import { C, ToastBar } from '../ui/kit.tsx';
 
@@ -27,8 +28,10 @@ export default function Root() {
       <StatusBar style="dark" />
       <SQLiteProvider databaseName="seekfit.db" onInit={prepare}>
         <StoreProvider onReady={ready}>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />
-          <ToastBar />
+          <CloudProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />
+            <ToastBar />
+          </CloudProvider>
         </StoreProvider>
       </SQLiteProvider>
     </GestureHandlerRootView>

@@ -10,6 +10,11 @@ export type Db = {
   withTransactionAsync(work: () => Promise<void>): Promise<void>;
 };
 
+/** Parents first, so that rows can be put back in this order. */
+const TABLES = ['photo', 'clothing', 'outfit', 'outfit_item', 'item_tag', 'entry', 'day_weather', 'setting'] as const;
+/** The whole wardrobe without the photo files. */
+export type Snapshot = { format: 1; version: number; tables: Record<(typeof TABLES)[number], Record<string, Value>[]> };
+
 /** Append new steps at the end. Never edit a step that has been released. */
 const MIGRATIONS = [
   `CREATE TABLE photo (id TEXT PRIMARY KEY, width INTEGER, height INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
@@ -178,6 +183,29 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     clearWeatherFrom: (day: Day) => write(() => run('DELETE FROM day_weather WHERE date >= ?', day)),
     weather: (from: Day, to: Day): Promise<DayWeather[]> =>
       all<DayWeather>('SELECT date, code, t_min AS tMin, t_max AS tMax, rain, wind FROM day_weather WHERE date BETWEEN ? AND ? ORDER BY date', from, to),
+
+    /** Leaves out forecasts, which change by themselves, and what only concerns this phone. */
+    snapshot: () => write(async (): Promise<Snapshot> => {
+      const [{ user_version: version }] = await all<{ user_version: number }>('PRAGMA user_version');
+      const tables = {} as Snapshot['tables'];
+      for (const t of TABLES) tables[t] = await all<Record<string, Value>>(`SELECT * FROM ${t} ORDER BY rowid`);
+      tables.day_weather = tables.day_weather.filter((r) => String(r.date) <= clock.today());
+      tables.setting = tables.setting.filter((r) => !String(r.key).startsWith('cloud.'));
+      return { format: 1, version, tables };
+    }),
+    /** Replaces everything with a snapshot, or changes nothing if that fails. */
+    restoreSnapshot: (s: Snapshot) => write(async () => {
+      const [{ user_version }] = await all<{ user_version: number }>('PRAGMA user_version');
+      if (s.format !== 1 || s.version > user_version) throw new Error('This backup was made by a newer version of SeekFit. Please update the app first.');
+      for (const t of [...TABLES].reverse()) await run(`DELETE FROM ${t}${t === 'setting' ? " WHERE key NOT LIKE 'cloud.%'" : ''}`);
+      for (const t of TABLES) {
+        const known = (await all<{ name: string }>(`PRAGMA table_info(${t})`)).map((c) => c.name);
+        for (const row of s.tables[t] ?? []) {
+          const keys = known.filter((k) => k in row);
+          await run(`INSERT INTO ${t} (${keys.join(',')}) VALUES (${marks(keys.length)})`, ...keys.map((k) => row[k]));
+        }
+      }
+    }),
 
     settings: async () => Object.fromEntries((await all<{ key: string; value: string }>('SELECT key, value FROM setting')).map((r) => [r.key, r.value])) as Record<string, string>,
     getSetting: async (key: string) => (await all<{ value: string }>('SELECT value FROM setting WHERE key=?', key))[0]?.value ?? null,

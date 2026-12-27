@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCloud } from '../../data/cloud.tsx';
 import { useColumns, useSetting } from '../../data/store.tsx';
 import { C, Chips, Field, Icon, Title, Txt, type IconName } from '../../ui/kit.tsx';
+import { backupText } from '../account.tsx';
 
 const Line = ({ icon, title, text, onPress }: { icon: IconName; title: string; text: string; onPress?: () => void }) => (
   <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line }}>
@@ -14,11 +16,13 @@ export default function More() {
   const { top } = useSafeAreaInsets();
   const [place] = useSetting('place', '');
   const columns = useColumns();
+  const { session, status, ended, lastBackup } = useCloud();
+  const backup = session ? backupText(status, lastBackup) : { icon: 'cloud-off-outline' as const, title: 'Not backed up', text: ended ? 'This phone was signed out. Tap to see why.' : 'Your wardrobe is only on this phone. Tap to sign in or create an account.' };
   return (
     <ScrollView contentContainerStyle={{ paddingTop: top + 14, paddingHorizontal: 18, paddingBottom: 40, gap: 20 }}>
       <Title size={32}>More</Title>
       <View>
-        <Line icon="cloud-off-outline" title="Not backed up" text="Your wardrobe is only on this phone for now. Accounts and backup are not ready yet." />
+        <Line {...backup} onPress={() => router.push('/account')} />
         <Line icon="map-marker-outline" title="Weather location" text={place ? JSON.parse(place).name : 'Not chosen yet'} onPress={() => router.push('/place')} />
       </View>
       <Field label="Clothes in a row"><Chips single options={['2', '3', '4', '5']} value={[columns.clothes]} onChange={([v]) => v && columns.setClothes(v)} /></Field>

@@ -31,6 +31,14 @@ export const importPhoto = async (uri: string) => {
   return { id, ...size };
 };
 
+/** Puts a photo from a backup in place under its old id. The large one comes last, because it marks the photo as complete. */
+export const savePhotoFrom = async (uri: string, id: string) => {
+  const small = new File(dir('thumbs'), `${id}.webp`);
+  if (small.exists) small.delete(); // left over from an interrupted restore
+  await store(uri, 600, 0.8, small);
+  await new File(uri).copy(new File(dir('photos'), `${id}.webp`));
+};
+
 /** Cuts out a part of a photo into a temporary file. */
 export const cropPhoto = async (uri: string, rect: Rect) => {
   const loaded = await ImageManipulator.manipulate(uri).renderAsync();
