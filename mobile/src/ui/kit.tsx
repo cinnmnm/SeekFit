@@ -34,9 +34,9 @@ export const Photo = ({ id, size = 'thumb', style, fill }: { id: string | null; 
     : <View style={[{ backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' }, style]}><Icon name="hanger" color={C.faint} size={28} /></View>;
 
 /** The outfit's own photo, or a collage of its clothes. In a tall frame the photo fills it and the clothes are stacked. */
-export function Cover({ outfit, style, size = 'thumb', tall, back = C.tile }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean; /** The colour around the clothes. */ back?: string }) {
+export function Cover({ outfit, style, size = 'thumb', tall, back = C.tile }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean; /** The colour around the clothes, also where the background of a photo was removed. */ back?: string }) {
   const { clothingById } = useStore();
-  if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={style} fill={tall} />;
+  if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={[{ backgroundColor: back }, style]} fill={tall} />;
   const pieces = outfit.clothingIds.map((id) => clothingById.get(id)).filter((c) => c?.photoId).slice(0, 4);
   const n = pieces.length;
   if (!n) return <Photo id={null} style={style} />;
