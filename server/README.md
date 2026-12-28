@@ -22,6 +22,14 @@ sudo seekfit invite
 
 prints a code for one new account.
 
+## Someone forgot their password
+
+```sh
+sudo seekfit password someone@example.org
+```
+
+asks for a new one. Their backups stay.
+
 ## Test
 
 ```sh

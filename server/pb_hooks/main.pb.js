@@ -63,3 +63,26 @@ $app.rootCmd.addCommand(new Command({
     console.log(code.slice(0, 5) + '-' + code.slice(5));
   },
 }));
+
+/** "pocketbase password someone@example.org" sets a new password. The seekfit command asks for it, so that it does not end up in the shell's history. */
+$app.rootCmd.addCommand(new Command({
+  use: 'password',
+  short: 'Sets a new password for an account',
+  run: (_, args) => {
+    const users = $app.findAllRecords('users');
+    const email = String(args[0] || '').trim().toLowerCase();
+    const user = users.find((u) => u.email().toLowerCase() === email);
+    if (!user) {
+      console.log(email ? 'There is no account with this address.' : 'Give the e-mail address of the account.');
+      console.log(users.length ? 'Accounts: ' + users.map((u) => u.email()).join(', ') : 'There are no accounts yet.');
+      $os.exit(1);
+    }
+    const password = $os.getenv('SEEKFIT_PASSWORD');
+    // Only looks whether the account exists.
+    if (!password) return console.log('Account found.');
+    if (password.length < 8) { console.log('The password needs at least 8 characters.'); $os.exit(1); }
+    user.setPassword(password);
+    $app.save(user);
+    console.log('The new password is set. Phones that were signed in to this account have to sign in again.');
+  },
+}));

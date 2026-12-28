@@ -35,6 +35,8 @@ const photo = (token: string, owner: string, key: string) => {
   return call('/api/collections/photos/records', f, token);
 };
 
+const pause = () => new Promise((r) => setTimeout(r, 10_500));
+
 let server: ReturnType<typeof spawn>;
 const codes: string[] = [];
 before(async () => {
@@ -94,6 +96,24 @@ test('old backups are cleared, the newest stay', async () => {
   const peek = (await call('/api/seekfit/peek', { email: 'ann@example.com', password: 'correct horse' })).json.backup;
   assert.equal(peek.id, last);
   assert.equal(peek.clothes, 5);
+});
+test('the server owner can set a new password', async () => {
+  const set = (email: string, password?: string) => {
+    try { return execFileSync(pb, ['password', email, ...flags], { encoding: 'utf8', env: { ...process.env, SEEKFIT_PASSWORD: password ?? '' } }); } catch (e) { return `failed: ${(e as { stdout: string }).stdout}`; }
+  };
+  await pause(); // the limit on sign-ins
+  const before = await signIn('bob@example.com');
+  assert.match(set('nobody@example.com', 'a new password'), /^failed: .*There is no account[^]*bob@example\.com/);
+  assert.match(set('bob@example.com'), /Account found/);
+  assert.match(set('bob@example.com', 'short'), /^failed: .*8 characters/);
+  assert.equal((await signIn('bob@example.com')).status, 200, 'nothing changed so far');
+  assert.match(set(' Bob@example.com', 'a new password'), /is set/);
+  const now = await signIn('bob@example.com', 'a new password');
+  assert.equal(now.status, 200);
+  assert.equal((await signIn('bob@example.com')).status, 400);
+  assert.equal((await call('/api/collections/users/auth-refresh', {}, before.json.token)).status, 401);
+  bob = { token: now.json.token, id: now.json.record.id };
+  await pause();
 });
 test('deleting an account deletes everything in it', async () => {
   const r = await fetch(`${base}/api/collections/users/records/${ann.id}`, { method: 'DELETE', headers: { Authorization: ann.token } });

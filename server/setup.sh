@@ -33,7 +33,18 @@ chown -R root:root /opt/seekfit && chmod -R a+rX /opt/seekfit
 cat > /usr/local/bin/seekfit <<'EOF'
 #!/bin/sh
 # Runs a server command with the right folders, for example: sudo seekfit invite
-exec runuser -u seekfit -- /opt/seekfit/pocketbase "$@" --dir=/var/lib/seekfit --hooksDir=/opt/seekfit/pb_hooks --migrationsDir=/opt/seekfit/pb_migrations
+run() { runuser -u seekfit -- /opt/seekfit/pocketbase "$@" --dir=/var/lib/seekfit --hooksDir=/opt/seekfit/pb_hooks --migrationsDir=/opt/seekfit/pb_migrations; }
+if [ "$1" = password ]; then
+  run password "$2" || exit 1
+  trap 'stty echo' EXIT
+  stty -echo
+  printf 'New password: '; IFS= read -r A; echo
+  printf 'The same again: '; IFS= read -r B; echo
+  if [ "$A" != "$B" ]; then echo 'These were not the same. Nothing was changed.'; exit 1; fi
+  if [ -z "$A" ]; then echo 'Nothing was changed.'; exit 1; fi
+  SEEKFIT_PASSWORD="$A"; export SEEKFIT_PASSWORD
+fi
+run "$@"
 EOF
 chmod 755 /usr/local/bin/seekfit
 
