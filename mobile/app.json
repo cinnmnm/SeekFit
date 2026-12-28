@@ -2,13 +2,13 @@
   "expo": {
     "name": "SeekFit",
     "slug": "seekfit",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.cinnmnm.seekfit",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#172226"
@@ -49,7 +49,8 @@
           "icon": "./assets/notification.png",
           "color": "#7B2D4B"
         }
-      ]
+      ],
+      "./plugins/with-signing"
     ],
     "scheme": "seekfit",
     "platforms": [
