@@ -69,6 +69,13 @@ test('moving to a new phone brings everything along', { skip }, async () => {
   await old.repo.deleteClothing(second);
   await old.add('Hat', 'ph3');
   await old.cloud.backUp(a, old.repo);
+  const onServer = async () => ((await (await fetch(`${base}/api/collections/photos/records`, { headers: { Authorization: a.token } })).json()) as { items: { key: string }[] }).items.map((p) => p.key).sort();
+  assert.deepEqual(await onServer(), ['ph1', 'ph3'], 'the photo of the deleted skirt is gone');
+  await old.repo.restoreClothing(second);
+  await old.cloud.backUp(a, old.repo);
+  assert.deepEqual(await onServer(), ['ph1', 'ph2', 'ph3'], 'undo brings it back');
+  await old.repo.deleteClothing(second);
+  await old.cloud.backUp(a, old.repo);
 
   await assert.rejects(fresh.cloud.peek(email, 'wrong password'), /not correct/);
   const last = await fresh.cloud.peek(email, password);

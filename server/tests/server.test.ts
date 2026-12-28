@@ -88,6 +88,11 @@ test('nobody sees or writes another person\'s data', async () => {
   assert.notEqual((await fetch(`${base}${file}?token=${await key(bob.token)}`)).status, 200);
   assert.equal(await (await fetch(`${base}${file}?token=${await key(ann.token)}`)).text(), 'x');
 });
+test('a phone can remove its own photos, and nobody else\'s', async () => {
+  const mine = (await photo(ann.token, ann.id, 'gone')).json.id;
+  const remove = (token?: string) => fetch(`${base}/api/collections/photos/records/${mine}`, { method: 'DELETE', headers: token ? { Authorization: token } : {} }).then((r) => r.status);
+  assert.deepEqual([await remove(), await remove(bob.token), await remove(ann.token)], [404, 404, 204]);
+});
 test('old backups are cleared, the newest stay', async () => {
   let last = '';
   for (let i = 0; i < 6; i++) last = (await upload('backups', ann.token, ann.id, { clothes: String(i), outfits: '0' }, 'application/gzip')).json.id;

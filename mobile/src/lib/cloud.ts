@@ -34,6 +34,21 @@ export const photosIn = (s: Snapshot) => {
   return [...new Set([...used, ...used.flatMap((id) => sources.get(id) ?? []).filter(Boolean)].map(String))];
 };
 
+/** The wardrobe without anything that was deleted, so that it does not stay on the server. */
+export const withoutDeleted = (s: Snapshot): Snapshot => {
+  const t = s.tables, ids = (rows: Record<string, unknown>[]) => new Set(rows.map((r) => r.id));
+  const clothing = t.clothing.filter((r) => !r.deleted_at), outfit = t.outfit.filter((r) => !r.deleted_at);
+  const c = ids(clothing), o = ids(outfit), p = new Set<unknown>(photosIn(s));
+  const known = (id: unknown) => (p.has(id) ? (id as string) : null);
+  return { ...s, tables: {
+    ...t, clothing, outfit,
+    photo: t.photo.filter((r) => p.has(r.id)).map((r) => ({ ...r, source_id: known(r.source_id), plain_id: known(r.plain_id) })),
+    outfit_item: t.outfit_item.filter((r) => c.has(r.clothing_id) && o.has(r.outfit_id)),
+    item_tag: t.item_tag.filter((r) => c.has(r.owner_id) || o.has(r.owner_id)),
+    entry: t.entry.filter((r) => !r.deleted_at && o.has(r.outfit_id)),
+  } };
+};
+
 const live = (rows: Record<string, unknown>[]) => rows.filter((r) => !r.deleted_at).length;
 
 export const createCloud = (base: string, files: Files) => {
@@ -58,10 +73,10 @@ export const createCloud = (base: string, files: Files) => {
 
   /** Every photo the server has for this account, by the phone's own id. */
   const remotePhotos = async (s: Session) => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { id: string; path: string }>();
     for (let page = 1; ; page++) {
       const r = await call('GET', `/api/collections/photos/records?perPage=500&page=${page}&sort=id&fields=id,key,file&skipTotal=1`, null, s.token);
-      for (const p of r.items) map.set(p.key, `/api/files/photos/${p.id}/${p.file}`);
+      for (const p of r.items) map.set(p.key, { id: p.id, path: `/api/files/photos/${p.id}/${p.file}` });
       if (r.items.length < 500) return map;
     }
   };
@@ -90,7 +105,7 @@ export const createCloud = (base: string, files: Files) => {
     async backUp(s: Session, repo: Repo, onProgress: (photosLeft: number) => void = () => {}): Promise<string> {
       // Without a valid session the server would answer as if the account were empty.
       await call('POST', '/api/collections/users/auth-refresh', {}, s.token);
-      const snapshot = await repo.snapshot();
+      const all = await repo.snapshot(), snapshot = withoutDeleted(all);
       const text = JSON.stringify(snapshot), now = hash(text);
       let last: Last | null = JSON.parse((await repo.getSetting(LAST)) ?? 'null');
       if (last?.hash !== now || last.owner !== s.id) {
@@ -113,6 +128,12 @@ export const createCloud = (base: string, files: Files) => {
         f.append('file', files.photoPart(p) as Blob);
         await call('POST', '/api/collections/photos/records', f, s.token);
       }
+      // Only photos this phone knows and no longer needs. Others may belong to a wardrobe that was replaced by choice.
+      const needed = new Set(photosIn(snapshot));
+      for (const { id } of all.tables.photo) {
+        const old = needed.has(String(id)) ? undefined : there.get(String(id));
+        if (old) try { await call('DELETE', `/api/collections/photos/records/${old.id}`, null, s.token); } catch (e) { if (e instanceof Offline || e instanceof SignedOut) throw e; }
+      }
       onProgress(0);
       return last.at;
     },
@@ -127,7 +148,7 @@ export const createCloud = (base: string, files: Files) => {
       const snapshot: Snapshot = JSON.parse(strFromU8(gunzipSync(new Uint8Array(await file.arrayBuffer()))));
       const there = await remotePhotos(s);
       const wanted = photosIn(snapshot), todo = wanted.filter((p) => there.has(p) && !files.has(p));
-      for (const [i, p] of todo.entries()) { onProgress(i, todo.length); await files.save(await link(there.get(p)!), p); }
+      for (const [i, p] of todo.entries()) { onProgress(i, todo.length); await files.save(await link(there.get(p)!.path), p); }
       onProgress(todo.length, todo.length);
       await repo.restoreSnapshot(snapshot);
       return wanted.filter((p) => !files.has(p)).length;
