@@ -10,7 +10,7 @@ internal sealed interface Step
 internal class TapStep(val tap: Tap) : Step
 
 /** Points as x, y, x, y in photo pixels. */
-internal class Stroke(val points: MutableList<Float>, val width: Float, val keep: Boolean) : Step {
+internal class Stroke(val points: MutableList<Float>, val width: Float, val keep: Boolean, val soft: Boolean) : Step {
   fun path(from: Int = 0) = Path().apply {
     moveTo(points[from], points[from + 1])
     // A line of no length would draw nothing, so a single touch gets a tiny one.
@@ -31,7 +31,7 @@ internal class Work(val steps: List<Step>, val grid: Grid?) {
     for (s in steps) list.put(when (s) {
       is TapStep -> JSONObject().put("tap", JSONArray().put(part(s.tap.x, width)).put(part(s.tap.y, height))).put("keep", s.tap.keep)
       is Stroke -> JSONObject().put("line", JSONArray().also { a -> s.points.forEachIndexed { i, v -> a.put(part(v, if (i % 2 == 0) width else height)) } })
-        .put("width", part(s.width, width)).put("keep", s.keep)
+        .put("width", part(s.width, width)).put("keep", s.keep).put("soft", s.soft)
     })
     return JSONObject().put("format", 1).put("steps", list).put("grid", grid?.toJson() ?: JSONObject.NULL).toString()
   }
@@ -47,7 +47,7 @@ internal class Work(val steps: List<Step>, val grid: Grid?) {
         val at = s.optJSONArray("tap") ?: s.getJSONArray("line")
         val points = MutableList(at.length()) { i -> (at.getDouble(i) * if (i % 2 == 0) width else height).toFloat() }
         require(points.size >= 2 && points.size % 2 == 0)
-        if (s.has("tap")) TapStep(Tap(points[0], points[1], keep)) else Stroke(points, (s.getDouble("width") * width).toFloat(), keep)
+        if (s.has("tap")) TapStep(Tap(points[0], points[1], keep)) else Stroke(points, (s.getDouble("width") * width).toFloat(), keep, s.optBoolean("soft"))
       }
       return Work(steps, if (o.isNull("grid")) null else Grid.fromJson(o.getJSONObject("grid")))
     }

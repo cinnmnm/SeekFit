@@ -15,6 +15,9 @@ const TABLES = ['photo', 'clothing', 'outfit', 'outfit_item', 'item_tag', 'entry
 /** The whole wardrobe without the photo files. */
 export type Snapshot = { format: 1; version: number; tables: Record<(typeof TABLES)[number], Record<string, Value>[]> };
 
+/** How a photo was made: the photo with its background and the work that removed it, the photo without colour changes and those changes. */
+export type PhotoHistory = { sourceId: string | null; cutout: string | null; plainId: string | null; colours: string | null };
+
 /** Append new steps at the end. Never edit a step that has been released. */
 const MIGRATIONS = [
   `CREATE TABLE photo (id TEXT PRIMARY KEY, width INTEGER, height INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER);
@@ -41,6 +44,9 @@ const MIGRATIONS = [
   `ALTER TABLE photo ADD COLUMN cutout TEXT;
    ALTER TABLE clothing ADD COLUMN position INTEGER;
    ALTER TABLE outfit ADD COLUMN position INTEGER;`,
+  // The same photo without its colour changes, and those changes.
+  `ALTER TABLE photo ADD COLUMN plain_id TEXT REFERENCES photo(id);
+   ALTER TABLE photo ADD COLUMN colours TEXT;`,
 ];
 
 const CLOTHING_TAGS = { color: 'colors', material: 'materials', care: 'care', tag: 'tags' } as const;
@@ -182,11 +188,10 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     setNote: (id: string, note: string) => write(() => run('UPDATE entry SET note=?, updated_at=? WHERE id=?', note.trim(), clock.now(), id)),
     removeEntry: (id: string) => write(() => softDelete('entry', [id])),
 
-    addPhoto: (id: string, width: number, height: number, sourceId: string | null = null, cutout: string | null = null) => write(() =>
-      run('INSERT INTO photo (id, width, height, source_id, cutout, created_at, updated_at) VALUES (?,?,?,?,?,?,?)', id, width, height, sourceId, cutout, clock.now(), clock.now())),
-    /** The photo from before the background was removed, or null if it still has it. */
-    photoSource: async (id: string) =>
-      (await all<{ id: string; cutout: string | null }>('SELECT source_id AS id, cutout FROM photo WHERE id=? AND source_id IS NOT NULL', id))[0] ?? null,
+    addPhoto: (id: string, width: number, height: number, { sourceId = null, cutout = null, plainId = null, colours = null }: Partial<PhotoHistory> = {}) => write(() =>
+      run('INSERT INTO photo (id, width, height, source_id, cutout, plain_id, colours, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', id, width, height, sourceId, cutout, plainId, colours, clock.now(), clock.now())),
+    photoHistory: async (id: string): Promise<PhotoHistory | null> =>
+      (await all<PhotoHistory>('SELECT source_id AS sourceId, cutout, plain_id AS plainId, colours FROM photo WHERE id=?', id))[0] ?? null,
 
     saveWeather: (days: DayWeather[]) => write(async () => {
       for (const d of days)

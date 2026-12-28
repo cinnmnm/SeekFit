@@ -1,5 +1,6 @@
 package expo.modules.seekfitcutout
 
+import android.graphics.Bitmap
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -16,6 +17,7 @@ class CutoutModule : Module() {
       Prop("brush") { view: CutoutView, on: Boolean -> view.brush = on }
       Prop("keep") { view: CutoutView, on: Boolean -> view.keep = on }
       Prop("brushSize") { view: CutoutView, size: Float -> view.brushSize = size }
+      Prop("soft") { view: CutoutView, on: Boolean -> view.soft = on }
 
       OnViewDidUpdateProps { view: CutoutView -> view.open() }
 
@@ -26,6 +28,22 @@ class CutoutModule : Module() {
         }
       }
       OnViewDestroys { view: CutoutView -> view.close() }
+    }
+
+    View(AdjustView::class) {
+      Events("onReady", "onProblem")
+      Prop("uri") { view: AdjustView, uri: String -> view.uri = uri }
+      Prop("recipe") { view: AdjustView, recipe: List<Int> -> view.recipe = recipe }
+      OnViewDidUpdateProps { view: AdjustView -> view.update() }
+      OnViewDestroys { view: AdjustView -> view.close() }
+    }
+
+    AsyncFunction("adjust") { uri: String, recipe: List<Int> ->
+      val context = requireNotNull(appContext.reactContext)
+      val photo = decodePhoto(context, uri)
+      val out = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
+      Recipe(recipe.toIntArray()).apply(photo, out)
+      writePhoto(context, out)
     }
   }
 }

@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
+import { ADJUSTMENTS, isUnchanged, parseColours, recipe, unchanged, type Adjustment } from '../src/lib/adjust.ts';
 import { photosIn } from '../src/lib/cloud.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
@@ -260,27 +261,54 @@ test('a snapshot brings back the whole wardrobe, and a bad one changes nothing',
   assert.deepEqual(JSON.parse(JSON.stringify(await b.repo.snapshot())).tables.clothing, snapshot.tables.clothing);
 });
 
-test('a photo without its background keeps the original, also in the backup', async () => {
+test('a changed photo keeps what it was made from, also in the backup', async () => {
   const { repo } = await setup();
+  const made = { sourceId: 'whole', cutout: 'taps', plainId: 'plain', colours: '{"contrast":10}' };
   await repo.addPhoto('whole', 100, 200);
-  await repo.addPhoto('cut', 60, 80, 'whole', 'taps');
+  await repo.addPhoto('plain', 60, 80);
+  await repo.addPhoto('cut', 60, 80, made);
   await repo.addPhoto('unused', 1, 1);
   const id = await repo.saveClothing(piece('Coat', { photoId: 'cut' }));
-  assert.deepEqual({ ...await repo.photoSource('cut') }, { id: 'whole', cutout: 'taps' });
-  assert.equal(await repo.photoSource('whole'), null);
+  assert.deepEqual({ ...await repo.photoHistory('cut') }, made);
 
   const snapshot = JSON.parse(JSON.stringify(await repo.snapshot()));
-  assert.deepEqual(photosIn(snapshot).sort(), ['cut', 'whole']);
+  assert.deepEqual(photosIn(snapshot).sort(), ['cut', 'plain', 'whole']);
   const phone = await setup();
   await phone.repo.restoreSnapshot(snapshot);
   // Replacing it once more must also work with photos that refer to each other.
   await phone.repo.restoreSnapshot(snapshot);
-  assert.deepEqual({ ...await phone.repo.photoSource('cut') }, { id: 'whole', cutout: 'taps' });
+  assert.deepEqual({ ...await phone.repo.photoHistory('cut') }, made);
 
-  // A backup from before this existed has no such column.
-  for (const p of snapshot.tables.photo) { delete p.source_id; delete p.cutout; }
+  // A backup from before this existed has no such columns.
+  for (const p of snapshot.tables.photo) for (const k of ['source_id', 'cutout', 'plain_id', 'colours']) delete p[k];
   assert.deepEqual(photosIn({ ...snapshot, version: 1 }), ['cut']);
   await phone.repo.restoreSnapshot({ ...snapshot, version: 1 });
-  assert.equal(await phone.repo.photoSource('cut'), null);
+  assert.equal((await phone.repo.photoHistory('cut'))?.sourceId, null);
   assert.equal((await phone.repo.clothes())[0].id, id);
+});
+
+test('colour changes: nothing at 0, and tones never swap places', () => {
+  const same = recipe(unchanged);
+  assert.equal(same.length, 769);
+  assert.equal(same[768], 1000);
+  for (let i = 0; i < 768; i++) assert.equal(same[i], i % 256);
+  const keys = Object.keys(ADJUSTMENTS) as Adjustment[];
+  const extremes = [...keys.flatMap((k) => [-100, 100].map((v) => ({ ...unchanged, [k]: v }))), ...Array.from({ length: 128 }, (_, n) => Object.fromEntries(keys.map((k, i) => [k, (n >> i) & 1 ? 100 : -100])) as typeof unchanged)];
+  for (const c of extremes) {
+    const r = recipe(c);
+    assert.ok(r.every((v) => Number.isInteger(v) && v >= 0) && r.slice(0, 768).every((v) => v <= 255));
+    for (let i = 1; i < 768; i++) if (i % 256) assert.ok(r[i] >= r[i - 1], `${JSON.stringify(c)} at ${i}`);
+  }
+  assert.ok(recipe({ ...unchanged, brightness: 50 })[128] > 128);
+  const warm = recipe({ ...unchanged, warmth: 50 });
+  assert.ok(warm[128] > 128 && warm[512 + 128] < 128);
+  const dark = recipe({ ...unchanged, shadows: 100 });
+  assert.ok(dark[50] - 50 > 3 * (dark[210] - 210));
+  const bright = recipe({ ...unchanged, highlights: -100 });
+  assert.ok(210 - bright[210] > 3 * (50 - bright[50]) && bright[255] === 255);
+});
+
+test('saved colour changes survive damage', () => {
+  for (const bad of [null, '', 'x', '[]', '5', '{"contrast":"a"}']) assert.ok(isUnchanged(parseColours(bad)));
+  assert.deepEqual(parseColours('{"contrast":500,"warmth":-3,"other":1}'), { ...unchanged, contrast: 100, warmth: -3 });
 });

@@ -32,16 +32,30 @@ const importPhoto = async (uri: string) => {
   return { id, ...size };
 };
 
-/** A photo that is not saved yet. If its background was removed, the photo from before comes along: a new file or one that is already saved.
- * cutout holds the taps and strokes, to go on with them later. */
-export type NewPhoto = { uri: string; source: { uri: string } | { id: string } | null; cutout?: string | null };
+/** A new file, or a photo that is already saved. */
+export type PhotoRef = { uri: string } | { id: string };
+export const refUri = (r: PhotoRef) => ('id' in r ? photoUri(r.id, 'full') : r.uri);
 
-export const savePhoto = async (repo: Repo, { uri, source, cutout = null }: NewPhoto) => {
-  let sourceId: string | null = null;
-  if (source && 'id' in source) sourceId = source.id;
-  else if (source) { const s = await importPhoto(source.uri); await repo.addPhoto(s.id, s.width, s.height); sourceId = s.id; }
+/** A photo that is not saved yet, with what is needed to change it again later. */
+export type NewPhoto = {
+  uri: string;
+  /** With its background, if that was removed. cutout holds the taps and strokes. */
+  source: PhotoRef | null; cutout?: string | null;
+  /** Without colour changes, if there are any. */
+  plain?: PhotoRef | null; colours?: string | null;
+};
+
+export const savePhoto = async (repo: Repo, { uri, source, cutout = null, plain = null, colours = null }: NewPhoto) => {
+  const keep = async (r: PhotoRef | null) => {
+    if (!r) return null;
+    if ('id' in r) return r.id;
+    const s = await importPhoto(r.uri);
+    await repo.addPhoto(s.id, s.width, s.height);
+    return s.id;
+  };
+  const sourceId = await keep(source), plainId = await keep(plain);
   const p = await importPhoto(uri);
-  await repo.addPhoto(p.id, p.width, p.height, sourceId, cutout);
+  await repo.addPhoto(p.id, p.width, p.height, { sourceId, cutout, plainId, colours });
   return p.id;
 };
 

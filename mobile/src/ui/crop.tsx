@@ -7,7 +7,7 @@ import { dragCrop, fitIn, isWhole, WHOLE, type Grip, type Rect } from '../lib/cr
 import { cropPhoto } from '../lib/photos.ts';
 import { Button, C, Chip, Header, useBottomInset } from './kit.tsx';
 
-type Props = { uri: string; rect: Rect | null; /** Width / height of the gallery tile. */ ratio: number; onClose: () => void; /** The new file, or null when the whole photo is kept. */ onDone: (cropped: string | null, rect: Rect) => void };
+type Props = { uri: string; rect: Rect | null; /** Width / height of the gallery tile. */ ratio: number; onClose: () => void; /** The new file, or null when the whole photo is kept. */ onDone: (cropped: string | null, rect: Rect) => Promise<void> };
 
 export const CropScreen = ({ open, ...p }: Props & { open: boolean }) => (
   <Modal visible={open} animationType="slide" onRequestClose={p.onClose} statusBarTranslucent navigationBarTranslucent>
@@ -67,7 +67,7 @@ function Crop({ uri, rect: before, ratio: tile, onClose, onDone }: Props) {
   };
   const save = async () => {
     setBusy(true);
-    try { onDone(isWhole(rect) ? null : await cropPhoto(uri, rect), rect); } catch (e) { showError(e); setBusy(false); }
+    try { await onDone(isWhole(rect) ? null : await cropPhoto(uri, rect), rect); } catch (e) { showError(e); setBusy(false); }
   };
   const shade = (style: object) => <View style={[S.shade, style]} />;
   return (

@@ -27,11 +27,11 @@ const hash = (s: string) => {
   return `${s.length}-${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
 };
 
-/** Photos of everything that has not been deleted, and their versions with the background. */
+/** Photos of everything that has not been deleted, and their versions with the background and without colour changes. */
 export const photosIn = (s: Snapshot) => {
-  const sources = new Map(s.tables.photo.map((p) => [p.id, p.source_id]));
+  const sources = new Map(s.tables.photo.map((p) => [p.id, [p.source_id, p.plain_id]]));
   const used = [...s.tables.clothing, ...s.tables.outfit].filter((r) => r.photo_id && !r.deleted_at).map((r) => r.photo_id);
-  return [...new Set([...used, ...used.map((id) => sources.get(id)).filter(Boolean)].map(String))];
+  return [...new Set([...used, ...used.flatMap((id) => sources.get(id) ?? []).filter(Boolean)].map(String))];
 };
 
 const live = (rows: Record<string, unknown>[]) => rows.filter((r) => !r.deleted_at).length;

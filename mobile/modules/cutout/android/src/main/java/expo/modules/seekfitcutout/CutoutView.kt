@@ -3,27 +3,24 @@ package expo.modules.seekfitcutout
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
-import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
-import java.io.File
 import java.nio.ByteBuffer
-import java.util.UUID
 import java.util.concurrent.Executors
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -39,6 +36,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   var keep = true
   /** Width on the screen, so that zooming in makes the brush finer. */
   var brushSize = 32f
+  /** The brush fades out towards its edge. */
+  var soft = false
 
   private val worker = Executors.newSingleThreadExecutor()
   private val segmenter = Segmenter(context.applicationContext)
@@ -59,6 +58,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   private var changed = false
   private var mask: Bitmap? = null
   private var maskCanvas: Canvas? = null
+  /** The mask from before a soft stroke. Its pieces overlap, so they cannot simply be added up like those of a hard one. */
+  private var under: Bitmap? = null
 
   private val matrix = Matrix()
   private val inverse = Matrix()
@@ -70,6 +71,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   private val faint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 70 }
   /** Draws the photo only where the mask was drawn before. The other way round, Android ignores empty mask pixels when saving. */
   private val inside = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN) }
+  private val plain = Paint()
   private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
 
   init { setWillNotDraw(false) }
@@ -80,7 +82,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
     opened = value
     val before = work
     run {
-      val p = decode(value)
+      val p = decodePhoto(context, value)
       // Work that cannot be read is no reason to refuse the photo.
       val earlier = before?.let { runCatching { Work.fromJson(it, p.width, p.height) }.getOrNull() }
       val mask0 = earlier?.grid?.enlarge(p.width, p.height)
@@ -97,22 +99,6 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       post { ready = true; tell() }
     }
     tell()
-  }
-
-  private fun decode(value: String): Bitmap {
-    val u = Uri.parse(value)
-    val limit = { w: Int, h: Int -> min(1f, MAX_SIDE / max(w, h)) }
-    if (Build.VERSION.SDK_INT >= 28) {
-      return ImageDecoder.decodeBitmap(if (u.scheme == "file") ImageDecoder.createSource(File(u.path!!)) else ImageDecoder.createSource(context.contentResolver, u)) { d, info, _ ->
-        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        val s = limit(info.size.width, info.size.height)
-        if (s < 1) d.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
-      }
-    }
-    @Suppress("DEPRECATION")
-    val full = MediaStore.Images.Media.getBitmap(context.contentResolver, u)
-    val s = limit(full.width, full.height)
-    return if (s < 1) Bitmap.createScaledBitmap(full, (full.width * s).roundToInt(), (full.height * s).roundToInt(), true) else full
   }
 
   private fun run(job: () -> Unit) {
@@ -175,9 +161,27 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       strokeJoin = Paint.Join.ROUND
       strokeWidth = s.width
       color = Color.BLACK
-      if (!s.keep) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+      if (!s.keep) xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+      // Full in the middle and gone at the brush's edge.
+      if (s.soft) { strokeWidth = s.width * 0.55f; maskFilter = BlurMaskFilter(s.width * 0.22f, BlurMaskFilter.Blur.NORMAL) }
     }
     maskCanvas?.drawPath(path, p)
+  }
+
+  /** Draws the whole soft stroke again, but only around its newest points. */
+  private fun repaint(s: Stroke, from: Int) {
+    val c = maskCanvas ?: return
+    val base = under ?: return
+    val r = RectF(s.points[from], s.points[from + 1], s.points[from], s.points[from + 1])
+    for (i in from until s.points.size step 2) r.union(s.points[i], s.points[i + 1])
+    r.inset(-s.width - 2, -s.width - 2)
+    r.set(floor(r.left), floor(r.top), ceil(r.right), ceil(r.bottom))
+    c.save()
+    c.clipRect(r)
+    c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+    c.drawBitmap(base, 0f, 0f, plain)
+    paint(s.path(), s)
+    c.restore()
   }
 
   // Zoom and touch
@@ -254,13 +258,14 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         startY = cy
         if (brush) {
           val (x, y) = toPhoto(cx, cy)
-          line = Stroke(mutableListOf(x, y), brushSize * density / scaleNow(), keep).also { paint(it.path(), it) }
+          under = if (soft) mask?.copy(Bitmap.Config.ALPHA_8, false) else null
+          line = Stroke(mutableListOf(x, y), brushSize * density / scaleNow(), keep, soft).also { paint(it.path(), it) }
         }
       }
       MotionEvent.ACTION_POINTER_DOWN -> {
         fingers = max(fingers, e.pointerCount)
         // The second finger means zooming, so what the first one painted goes away.
-        if (line != null) { line = null; rebuild() }
+        if (line != null) { line = null; under = null; rebuild() }
       }
       MotionEvent.ACTION_MOVE -> {
         if (hypot(cx - startX, cy - startY) > slop) moved = true
@@ -270,7 +275,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
           for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { l.add(it[0], it[1]) }
           toPhoto(cx, cy).let { l.add(it[0], it[1]) }
           // Only the new piece, so that long strokes stay quick.
-          if (l.points.size > from + 2) paint(l.path(from), l)
+          if (l.points.size > from + 2) { if (l.soft) repaint(l, from) else paint(l.path(from), l) }
         } else if (moved || fingers > 1) {
           matrix.postTranslate(cx - lastX, cy - lastY)
           if (span > 0 && lastSpan > 0) {
@@ -284,13 +289,14 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       MotionEvent.ACTION_UP -> {
         val l = line
         line = null
+        under = null
         if (l != null) { steps.add(l); changed = true; tell() }
         else if (!brush && !failed && fingers == 1 && !moved) {
           val (x, y) = toPhoto(cx, cy)
           if (x >= 0 && y >= 0 && x < p.width && y < p.height) { steps.add(TapStep(Tap(x, y, keep))); changed = true; find(); tell() }
         }
       }
-      MotionEvent.ACTION_CANCEL -> if (line != null) { line = null; rebuild() }
+      MotionEvent.ACTION_CANCEL -> if (line != null) { line = null; under = null; rebuild() }
     }
     lastX = cx
     lastY = cy
@@ -323,7 +329,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       dot.color = Color.WHITE
       dot.style = Paint.Style.STROKE
       dot.strokeWidth = 2 * density
-      canvas.drawCircle(lastX, lastY, brushSize * density / 2, dot)
+      // Never smaller than can be seen.
+      canvas.drawCircle(lastX, lastY, max(brushSize / 2, 3f) * density, dot)
       dot.style = Paint.Style.FILL
     }
   }
@@ -351,12 +358,9 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         c.translate(w / 2 - b.centerX(), h / 2 - b.centerY())
         c.drawBitmap(m, 0f, 0f, smooth)
         c.drawBitmap(p, 0f, 0f, inside)
-        val file = File(context.cacheDir, "cutout-${UUID.randomUUID()}.webp")
-        @Suppress("DEPRECATION")
-        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-        file.outputStream().use { out.compress(format, 95, it) }
+        val saved = writePhoto(context, out)
         out.recycle()
-        mapOf("uri" to Uri.fromFile(file).toString(), "work" to kept.toJson(p.width, p.height))
+        mapOf("uri" to saved, "work" to kept.toJson(p.width, p.height))
       })
     }
   }
@@ -385,7 +389,6 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   }
 
   private companion object {
-    const val MAX_SIDE = 2048f
     const val EDGE = 20
     val KEEP = Color.parseColor("#2E7D4F")
     val REMOVE = Color.parseColor("#B3261E")
