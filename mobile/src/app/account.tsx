@@ -5,13 +5,29 @@ import { useCloud } from '../data/cloud.tsx';
 import { showError, useStore } from '../data/store.tsx';
 import { LAST, OWNER, type BackupInfo, type Session } from '../lib/cloud.ts';
 import { momentText } from '../lib/dates.ts';
-import { Button, C, Chips, Field, Header, Icon, Input, Txt, useBottomInset, type IconName } from '../ui/kit.tsx';
+import { Button, C, Chips, Field, Header, Icon, IconButton, Input, Txt, useBottomInset, type IconName } from '../ui/kit.tsx';
 
 const Note = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
   <View style={{ flexDirection: 'row', gap: 12, backgroundColor: C.accentSoft, borderRadius: 14, padding: 14 }}><Icon name={icon} color={C.accent} /><Txt size={14} style={{ flex: 1 }}>{children}</Txt></View>
 );
-const Password = ({ label, value, onChange, fresh }: { label: string; value: string; onChange: (t: string) => void; fresh?: boolean }) => (
-  <Field label={label} hint={fresh ? 'at least 8 characters' : undefined}><Input accessibilityLabel={label} value={value} onChangeText={onChange} secureTextEntry autoCapitalize="none" autoComplete={fresh ? 'new-password' : 'current-password'} maxLength={70} /></Field>
+const Password = ({ label, value, onChange, fresh }: { label: string; value: string; onChange: (t: string) => void; fresh?: boolean }) => {
+  const [shown, setShown] = useState(false);
+  return (
+    <Field label={label} hint={fresh ? 'at least 8 characters' : undefined}>
+      <View style={{ justifyContent: 'center' }}>
+        <Input accessibilityLabel={label} value={value} onChangeText={onChange} secureTextEntry={!shown} autoCapitalize="none" autoCorrect={false} autoComplete={fresh ? 'new-password' : 'current-password'} maxLength={70} style={{ paddingRight: 52 }} />
+        <View style={{ position: 'absolute', right: 4 }}><IconButton name={shown ? 'eye-off-outline' : 'eye-outline'} label={shown ? 'Hide the password' : 'Show the password'} onPress={() => setShown(!shown)} /></View>
+      </View>
+    </Field>
+  );
+};
+/** Typed twice, because a typing error in a new password locks its owner out. */
+const NewPassword = ({ label, value, onChange, again, onAgain }: { label: string; value: string; onChange: (t: string) => void; again: string; onAgain: (t: string) => void }) => (
+  <>
+    <Password label={label} value={value} onChange={onChange} fresh />
+    <Password label="Repeat the password" value={again} onChange={onAgain} />
+    {!!again && again !== value && <Txt size={14} color={C.danger} style={{ marginTop: -12 }}>The two passwords are not the same.</Txt>}
+  </>
 );
 
 /** A question with buttons. Closing it counts as Cancel. */
@@ -37,10 +53,11 @@ function SignedOutForm() {
   const [tab, setTab] = useState('Sign in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [invite, setInvite] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const signingUp = tab === 'Create account';
-  const ready = !!email.trim() && password.length >= (signingUp ? 8 : 1) && (!signingUp || !!invite.trim());
+  const ready = !!email.trim() && password.length >= (signingUp ? 8 : 1) && (!signingUp || (!!invite.trim() && again === password));
   const empty = !clothes.length && !outfits.length;
 
   const finish = (text: string) => { showToast({ text }); router.back(); };
@@ -90,7 +107,7 @@ function SignedOutForm() {
       <Chips single options={['Sign in', 'Create account']} value={[tab]} onChange={([v]) => v && setTab(v)} />
       <Note icon="cellphone-check">You can be signed in on one phone only. Signing in here signs you out on your other phone.</Note>
       <Field label="E-mail"><Input accessibilityLabel="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" /></Field>
-      <Password label="Password" value={password} onChange={setPassword} fresh={signingUp} />
+      {signingUp ? <NewPassword label="Password" value={password} onChange={setPassword} again={again} onAgain={setAgain} /> : <Password label="Password" value={password} onChange={setPassword} />}
       {signingUp && <Field label="Invitation code"><Input accessibilityLabel="Invitation code" value={invite} onChangeText={setInvite} autoCapitalize="characters" autoCorrect={false} placeholder="ABCDE-FGHJK" /></Field>}
       <Button disabled={!ready || !!busy} label={busy ?? tab} onPress={submit} />
       <Txt size={13} color={C.soft}>{signingUp ? 'Nobody else sees your wardrobe in the app. The person who runs the backup server could technically open the stored data. ' : 'Forgot your password? Ask the person who runs the backup server to set a new one.'}</Txt>
@@ -104,6 +121,7 @@ function SignedIn({ session }: { session: Session }) {
   const [changing, setChanging] = useState(false);
   const [old, setOld] = useState('');
   const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); } catch (e) { showError(e); } setBusy(false); };
   const { icon, title, text } = backupText(status, lastBackup);
@@ -117,10 +135,10 @@ function SignedIn({ session }: { session: Session }) {
       <Txt size={14} color={C.soft}>You can be signed in on one phone only. To move to a new phone, wait until everything is backed up here, then sign in there.</Txt>
       {changing ? (
         <>
-          <Password label="Current password" value={old} onChange={setOld} /><Password label="New password" value={next} onChange={setNext} fresh />
+          <Password label="Current password" value={old} onChange={setOld} /><NewPassword label="New password" value={next} onChange={setNext} again={again} onAgain={setAgain} />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button kind="plain" label="Cancel" onPress={() => setChanging(false)} />
-            <Button style={{ flex: 1 }} label="Save password" disabled={busy || !old || next.length < 8} onPress={() => run(async () => { await start(await cloud.changePassword(session, old, next)); setChanging(false); setOld(''); setNext(''); showToast({ text: 'Password changed' }); })} />
+            <Button style={{ flex: 1 }} label="Save password" disabled={busy || !old || next.length < 8 || next !== again} onPress={() => run(async () => { await start(await cloud.changePassword(session, old, next)); setChanging(false); setOld(''); setNext(''); setAgain(''); showToast({ text: 'Password changed' }); })} />
           </View>
         </>
       ) : <Button kind="plain" icon="lock-outline" label="Change password" onPress={() => setChanging(true)} />}
