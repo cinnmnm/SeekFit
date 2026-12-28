@@ -42,7 +42,14 @@
         }
       ],
       "expo-location",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification.png",
+          "color": "#7B2D4B"
+        }
+      ]
     ],
     "scheme": "seekfit",
     "platforms": [

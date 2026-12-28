@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { createRepo, type Db } from '../src/data/repo.ts';
 import { ADJUSTMENTS, isUnchanged, parseColours, recipe, unchanged, type Adjustment } from '../src/lib/adjust.ts';
-import { photosIn } from '../src/lib/cloud.ts';
+import { arrange, dragPiece, fitLayout, parseLayout, pieceAt } from '../src/lib/canvas.ts';
+import { planReminders } from '../src/lib/reminder.ts';
+import { photosIn, withoutDeleted } from '../src/lib/cloud.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
 import { dragCrop, fitIn, toPixels, WHOLE, type Grip } from '../src/lib/crop.ts';
@@ -16,7 +18,7 @@ import { matchesWeather, temperatureTag, weatherTags } from '../src/lib/weather.
 const piece = (name: string, x: Partial<ClothingInput> = {}): ClothingInput =>
   ({ name, category: 'Tops', size: '', brand: '', price: null, purchaseDate: null, notes: '', status: 'available', photoId: null, colors: [], materials: [], care: [], tags: [], ...x });
 const look = (name: string, clothingIds: string[], x: Partial<OutfitInput> = {}): OutfitInput =>
-  ({ name, notes: '', photoId: null, clothingIds, styles: [], occasions: [], temperatures: [], weathers: [], tags: [], ...x });
+  ({ name, notes: '', photoId: null, clothingIds, layout: null, styles: [], occasions: [], temperatures: [], weathers: [], tags: [], ...x });
 
 const setup = async (day = '2026-06-10') => {
   const s = new DatabaseSync(':memory:');
@@ -311,4 +313,73 @@ test('colour changes: nothing at 0, and tones never swap places', () => {
 test('saved colour changes survive damage', () => {
   for (const bad of [null, '', 'x', '[]', '5', '{"contrast":"a"}']) assert.ok(isUnchanged(parseColours(bad)));
   assert.deepEqual(parseColours('{"contrast":500,"warmth":-3,"other":1}'), { ...unchanged, contrast: 100, warmth: -3 });
+});
+
+test('the outfit canvas: usual places, changing clothes, dragging, resizing and turning', () => {
+  const c = (id: string, category: string) => ({ id, category });
+  const all = [c('shoes', 'Footwear'), c('shirt', 'Tops'), c('jeans', 'Trousers'), c('bag', 'Bags'), c('hat', 'My hats'), c('coat', 'Coats')];
+  const auto = arrange(all);
+  assert.deepEqual(auto.map((p) => p.id).sort(), all.map((x) => x.id).sort());
+  const y = (id: string) => auto.find((p) => p.id === id)!.y;
+  assert.ok(y('shirt') < y('jeans') && y('jeans') < y('shoes'));
+
+  const mine = [{ id: 'jeans', x: 0.4, y: 0.6, w: 0.5, r: 10 }, { id: 'gone', x: 0.5, y: 0.5, w: 0.5, r: 0 }, { id: 'shirt', x: 0.5, y: 0.55, w: 0.5, r: 0 }];
+  assert.deepEqual(fitLayout(mine, all.slice(1, 4)).map((p) => p.id), ['jeans', 'shirt', 'bag']);
+  assert.deepEqual(fitLayout(mine, all.slice(1, 4))[0], mine[0]);
+
+  const stage = { width: 200, height: 500 };
+  assert.equal(pieceAt(mine, { x: 90, y: 280 }, stage)!.id, 'shirt', 'the last one lies on top');
+  assert.equal(pieceAt(mine, { x: 5, y: 5 }, stage), null);
+  const p = { id: 'a', x: 0.5, y: 0.5, w: 0.4, r: 0 };
+  assert.deepEqual(dragPiece(p, [{ x: 10, y: 10 }], [{ x: 30, y: 60 }], stage), { ...p, x: 0.6, y: 0.6 });
+  const big = dragPiece(p, [{ x: 0, y: 0 }, { x: 100, y: 0 }], [{ x: 50, y: -100 }, { x: 50, y: 100 }], stage);
+  assert.ok(Math.abs(big.w - 0.8) < 1e-9 && Math.abs(big.r - 90) < 1e-9 && Math.abs(big.x - 0.5) < 1e-9);
+  assert.equal(dragPiece(p, [{ x: 0, y: 0 }, { x: 100, y: 0 }], [{ x: 0, y: 0 }, { x: 100, y: 3 }], stage).r, 0, 'nearly upright');
+  for (const bad of [null, '', '{', '{}', '[]', '[{"id":"a"}]', '[{"id":"a","x":null,"y":0,"w":1,"r":0}]']) assert.equal(parseLayout(bad), null);
+});
+
+test('an arrangement is saved, and the laundry can be emptied at once', async () => {
+  const { repo } = await setup();
+  const ids = [await repo.saveClothing(piece('a')), await repo.saveClothing(piece('b')), await repo.saveClothing(piece('c', { status: 'broken' }))];
+  const layout = [{ id: ids[0], x: 0.5, y: 0.25, w: 0.8, r: -12.5 }];
+  const o = await repo.saveOutfit(look('x', ids, { layout }));
+  assert.deepEqual((await repo.outfits())[0].layout, layout);
+  await repo.saveOutfit(look('x', ids), o);
+  assert.equal((await repo.outfits())[0].layout, null);
+  await repo.setStatuses(ids.slice(0, 2), 'wash');
+  const status = async () => (await repo.clothes()).map((c) => c.name + c.status).sort();
+  assert.deepEqual(await status(), ['awash', 'bwash', 'cbroken']);
+  await repo.setStatuses((await repo.clothes()).filter((c) => c.status === 'wash').map((c) => c.id), 'available');
+  assert.deepEqual(await status(), ['aavailable', 'bavailable', 'cbroken']);
+  await repo.setStatuses([], 'wash');
+});
+
+test('a backup holds nothing of deleted items, and can still be restored', async () => {
+  const { repo } = await setup();
+  for (const p of ['old', 'cut', 'keep']) await repo.addPhoto(p, 1, 1, p === 'cut' ? { sourceId: 'old' } : {});
+  const gone = await repo.saveClothing(piece('Secret', { photoId: 'cut' })), kept = await repo.saveClothing(piece('Kept', { photoId: 'keep' }));
+  const a = await repo.saveOutfit(look('Both', [gone, kept])), b = await repo.saveOutfit(look('Gone too', [kept], { styles: ['Casual'] }));
+  await repo.addEntry('2026-06-09', a);
+  await repo.addEntry('2026-06-09', b);
+  const full = withoutDeleted(await repo.snapshot());
+  assert.equal(full.tables.photo.length, 3);
+  await repo.deleteClothing(gone);
+  await repo.deleteOutfit(b);
+  const s = withoutDeleted(await repo.snapshot()), text = JSON.stringify(s);
+  assert.ok(!text.includes('Secret') && !text.includes('Gone too') && !text.includes(gone) && !text.includes(b));
+  assert.deepEqual(s.tables.photo.map((p) => p.id), ['keep']);
+  const phone = await setup();
+  await phone.repo.restoreSnapshot(JSON.parse(text));
+  assert.deepEqual(await phone.repo.outfits(), await repo.outfits());
+  assert.deepEqual(await phone.repo.clothes(), await repo.clothes());
+});
+
+test('the evening reminder asks only for what is missing', () => {
+  const now = new Date(2026, 9, 24, 20, 30); // the clocks change on the next day
+  const plan = (time: string, filled: string[], n = 3) => planReminders(time, new Set(filled), now, n).map((r) => [r.at.getDate(), r.at.getHours(), r.day, r.title.split(' ')[1]]);
+  assert.deepEqual(plan('21:00', []), [[24, 21, '2026-10-24', 'did'], [25, 21, '2026-10-25', 'did'], [26, 21, '2026-10-26', 'did']]);
+  assert.deepEqual(plan('20:00', []).map((r) => r[0]), [25, 26], 'too late for today');
+  assert.deepEqual(plan('21:00', ['2026-10-24', '2026-10-26']), [[24, 21, '2026-10-25', 'will'], [25, 21, '2026-10-25', 'did'], [26, 21, '2026-10-27', 'will']]);
+  assert.deepEqual(plan('21:00', ['2026-10-24', '2026-10-25'], 1), []);
+  assert.deepEqual([plan('', []), plan('nonsense', [])], [[], []]);
 });
