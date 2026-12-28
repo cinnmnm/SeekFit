@@ -54,6 +54,7 @@ export default function Wardrobe() {
   const line = useAnimatedStyle(() => ({ left: `${page.value * 50}%` }));
 
   const isClothes = tab === 0;
+  const laundry = clothes.filter((c) => c.status === 'wash').length;
   const unworn = clothes.filter((c) => !c.worn).length;
   const text = isClothes ? clothingFilter.text : outfitFilter.text;
   const setText = (t: string) => (isClothes ? setClothingFilter({ ...clothingFilter, text: t }) : setOutfitFilter({ ...outfitFilter, text: t }));
@@ -92,7 +93,10 @@ export default function Wardrobe() {
 
       <Animated.View style={[S.header, { paddingTop: top }, headerStyle]}>
         <Animated.View style={[{ height: HEADER, paddingHorizontal: 18, justifyContent: 'center', gap: 12 }, fade]}>
-          <Title size={32}>Wardrobe</Title>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Title size={32} style={{ flex: 1 }}>Wardrobe</Title>
+            {laundry > 0 && <IconButton name="washing-machine" label={`Laundry, ${laundry}`} badge={laundry} onPress={() => router.push('/laundry')} />}
+          </View>
           <View style={{ flexDirection: 'row', gap: 20 }}>
             <Stat n={clothes.length} label="clothes" /><Stat n={outfits.length} label={outfits.length === 1 ? 'outfit' : 'outfits'} />
             {unworn > 0 && <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/unworn')} style={{ flexDirection: 'row', alignItems: 'center' }}><Stat n={unworn} label="not worn yet" /><Icon name="chevron-right" size={18} color={C.soft} /></Pressable>}

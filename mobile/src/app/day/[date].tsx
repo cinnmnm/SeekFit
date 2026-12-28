@@ -6,6 +6,7 @@ import { addDays, longDay, relativeDay, today } from '../../lib/dates.ts';
 import type { DayWeather, Entry } from '../../lib/types.ts';
 import { describe } from '../../lib/weather.ts';
 import { Button, C, Cover, Empty, Header, Icon, IconButton, Input, RATIO, Title, Txt, type IconName } from '../../ui/kit.tsx';
+import { LaundryButton } from '../../ui/laundry-sheet.tsx';
 
 export const WeatherCard = ({ w, place }: { w: DayWeather; place?: string }) => (
   <View style={{ backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
@@ -57,6 +58,7 @@ export default function DayPage() {
               <Pressable accessibilityRole="button" accessibilityLabel={o.name || 'Outfit'} onPress={() => router.push(`/outfit/${o.id}`)}><Cover outfit={o} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} /></Pressable>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}><Txt w={600} size={17} style={{ flex: 1 }}>{o.name || 'Outfit'}</Txt><IconButton name="calendar-remove-outline" label="Remove from this day" onPress={() => remove(e)} /></View>
               <Note entry={e} />
+              {!future && <LaundryButton outfit={o} />}
             </View>
           );
         })}

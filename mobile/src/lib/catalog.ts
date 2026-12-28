@@ -12,7 +12,7 @@ export const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
 export const STATUSES: { value: Status; label: string }[] = [
   { value: 'available', label: 'Available' },
-  { value: 'wash', label: 'In wash' },
+  { value: 'wash', label: 'Laundry' },
   { value: 'borrowed', label: 'Borrowed' },
   { value: 'broken', label: 'Broken' },
   { value: 'unavailable', label: 'Unavailable' },

@@ -1,4 +1,5 @@
 import { today as localToday, type Day } from '../lib/dates.ts';
+import { parseLayout } from '../lib/canvas.ts';
 import type { Clothing, ClothingInput, DayWeather, Entry, Outfit, OutfitInput } from '../lib/types.ts';
 
 type Value = string | number | null;
@@ -47,6 +48,8 @@ const MIGRATIONS = [
   // The same photo without its colour changes, and those changes.
   `ALTER TABLE photo ADD COLUMN plain_id TEXT REFERENCES photo(id);
    ALTER TABLE photo ADD COLUMN colours TEXT;`,
+  // The arrangement on the outfit canvas.
+  `ALTER TABLE outfit ADD COLUMN layout TEXT;`,
 ];
 
 const CLOTHING_TAGS = { color: 'colors', material: 'materials', care: 'care', tag: 'tags' } as const;
@@ -134,7 +137,7 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
          LEFT JOIN entry e ON e.outfit_id = o.id AND e.deleted_at IS NULL AND e.date <= ?
          WHERE o.deleted_at IS NULL GROUP BY o.id ORDER BY o.created_at DESC`, clock.today());
       return rows.map((r) => ({
-        id: r.id, name: r.name, notes: r.notes, photoId: r.photo_id, createdAt: r.created_at, position: r.position, clothingIds: items.get(r.id) ?? [],
+        id: r.id, name: r.name, notes: r.notes, photoId: r.photo_id, createdAt: r.created_at, position: r.position, clothingIds: items.get(r.id) ?? [], layout: parseLayout(r.layout),
         worn: r.worn, lastWorn: r.last_worn, ...pick(OUTFIT_TAGS, tags.get(r.id)),
       }) as Outfit);
     },
@@ -152,15 +155,15 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
     saveOutfit: (o: OutfitInput, id?: string) => write(async () => {
       const t = clock.now();
       const key = id ?? newId();
-      const v: Value[] = [o.name.trim(), o.notes.trim(), o.photoId, t];
-      if (id) await run('UPDATE outfit SET name=?, notes=?, photo_id=?, updated_at=? WHERE id=?', ...v, id);
-      else await run('INSERT INTO outfit (name, notes, photo_id, updated_at, id, created_at) VALUES (?,?,?,?,?,?)', ...v, key, t);
+      const v: Value[] = [o.name.trim(), o.notes.trim(), o.photoId, o.layout && JSON.stringify(o.layout), t];
+      if (id) await run('UPDATE outfit SET name=?, notes=?, photo_id=?, layout=?, updated_at=? WHERE id=?', ...v, id);
+      else await run('INSERT INTO outfit (name, notes, photo_id, layout, updated_at, id, created_at) VALUES (?,?,?,?,?,?,?)', ...v, key, t);
       await writeItems(key, o.clothingIds);
       await writeTags(key, OUTFIT_TAGS, o);
       return key;
     }),
 
-    setStatus: (id: string, status: Clothing['status']) => write(() => run('UPDATE clothing SET status=?, updated_at=? WHERE id=?', status, clock.now(), id)),
+    setStatuses: (ids: string[], status: Clothing['status']) => write(() => run(`UPDATE clothing SET status=?, updated_at=? WHERE id IN (${marks(ids.length)})`, status, clock.now(), ...ids)),
 
     /** Saves the order of the gallery. ids holds every item, first to last. */
     setOrder: (table: 'clothing' | 'outfit', ids: string[]) => write(async () => {
@@ -209,14 +212,14 @@ export const createRepo = (db: Db, newId: () => string, clock: { now: () => numb
       const tables = {} as Snapshot['tables'];
       for (const t of TABLES) tables[t] = await all<Record<string, Value>>(`SELECT * FROM ${t} ORDER BY rowid`);
       tables.day_weather = tables.day_weather.filter((r) => String(r.date) <= clock.today());
-      tables.setting = tables.setting.filter((r) => !String(r.key).startsWith('cloud.'));
+      tables.setting = tables.setting.filter((r) => !/^(cloud|phone)\./.test(String(r.key)));
       return { format: 1, version, tables };
     }),
     /** Replaces everything with a snapshot, or changes nothing if that fails. */
     restoreSnapshot: (s: Snapshot) => write(async () => {
       const [{ user_version }] = await all<{ user_version: number }>('PRAGMA user_version');
       if (s.format !== 1 || s.version > user_version) throw new Error('This backup was made by a newer version of SeekFit. Please update the app first.');
-      for (const t of [...TABLES].reverse()) await run(`DELETE FROM ${t}${t === 'setting' ? " WHERE key NOT LIKE 'cloud.%'" : ''}`);
+      for (const t of [...TABLES].reverse()) await run(`DELETE FROM ${t}${t === 'setting' ? " WHERE key NOT LIKE 'cloud.%' AND key NOT LIKE 'phone.%'" : ''}`);
       for (const t of TABLES) {
         const known = (await all<{ name: string }>(`PRAGMA table_info(${t})`)).map((c) => c.name);
         for (const row of s.tables[t] ?? []) {

@@ -25,6 +25,9 @@ export type Clothing = {
   lastWorn: Day | null;
 };
 
+/** A piece on the outfit canvas: its middle and width as parts of the canvas (0–1), and how far it is turned in degrees. */
+export type Piece = { id: string; x: number; y: number; w: number; r: number };
+
 export type Outfit = {
   id: string;
   name: string;
@@ -34,6 +37,8 @@ export type Outfit = {
   /** Place in the user's own order; null for items added since it was last changed. */
   position: number | null;
   clothingIds: string[];
+  /** How the clothes are arranged on the outfit canvas, from back to front. */
+  layout: Piece[] | null;
   styles: string[];
   occasions: string[];
   temperatures: string[];

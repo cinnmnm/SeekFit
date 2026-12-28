@@ -35,7 +35,7 @@ export default function ClothingPage() {
             <Fact value={c.lastWorn ? relativeDay(c.lastWorn) : 'Never'} label="last worn" />
             {c.price != null && <Fact value={(c.price / Math.max(1, c.worn)).toFixed(2)} label="cost per wear" />}
           </View>
-          <Field label="Status"><Chips single options={STATUSES.map((s) => s.label)} value={[statusLabel(c.status)]} onChange={([v]) => { const s = STATUSES.find((x) => x.label === v); if (s) void change((r) => r.setStatus(id, s.value)); }} /></Field>
+          <Field label="Status"><Chips single options={STATUSES.map((s) => s.label)} value={[statusLabel(c.status)]} onChange={([v]) => { const s = STATUSES.find((x) => x.label === v); if (s) void change((r) => r.setStatuses([id], s.value)); }} /></Field>
           {!![...c.colors, ...c.materials, ...c.tags].length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{c.colors.map((x) => <Chip key={x} label={x} dot={colors[x]} />)}{[...c.materials, ...c.tags].map((x) => <Chip key={x} label={x} />)}</View>}
           {!!c.notes && <Txt>{c.notes}</Txt>}
           {!!c.care.length && <Field label="Care"><CareList value={c.care} /></Field>}

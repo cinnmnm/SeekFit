@@ -1,17 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useStore } from '../../data/store.tsx';
 import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts';
 import { savePhoto, type NewPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
+import { CanvasScreen } from '../../ui/canvas.tsx';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
 import { Button, C, Chips, Cover, Field, Header, Icon, Input, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { PhotoField } from '../../ui/photo-field.tsx';
 import { photoQueue } from '../../ui/pick-photo.ts';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
 
-const blank: OutfitInput = { name: '', notes: '', photoId: null, clothingIds: [], styles: [], occasions: [], temperatures: [], weathers: [], tags: [] };
+const blank: OutfitInput = { name: '', notes: '', photoId: null, clothingIds: [], layout: null, styles: [], occasions: [], temperatures: [], weathers: [], tags: [] };
 
 /** The key gives every photo of a series its own fresh form. */
 export default function EditOutfit() {
@@ -30,6 +31,13 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
   const [photo, setPhoto] = useState<NewPhoto | null>(series && photoQueue.uris[0] ? { uri: photoQueue.uris[0], source: null } : null);
   const left = series ? photoQueue.uris.length : 0;
   const [picker, setPicker] = useState(false);
+  const [arranging, setArranging] = useState(false);
+  const pictured = o.clothingIds.map((c) => clothingById.get(c)).filter((c) => !!c?.photoId).map((c) => c!);
+  const arranged = (layout: OutfitInput['layout']) => {
+    const use = () => { setPhoto(null); set({ layout, photoId: null }); setArranging(false); };
+    if (!photo && !o.photoId) return use();
+    Alert.alert('Use this instead of the photo?', 'The outfit will show your arrangement, and its photo will be removed.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Use it', onPress: use }]);
+  };
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<OutfitInput>) => setO((p) => ({ ...p, ...x }));
   const own = (k: 'styles' | 'occasions' | 'tags', base: string[]) => [...new Set([...base, ...outfits.flatMap((x) => x[k])])];
@@ -56,6 +64,12 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
           <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
         </PhotoField>
         {!photo && !o.photoId && <Txt size={14} color={C.soft} style={{ textAlign: 'center', marginTop: -14 }}>Add a photo, or let the clothes make the cover.</Txt>}
+        {!!pictured.length && (
+          <View style={{ gap: 10 }}>
+            <Button kind="plain" icon="vector-arrange-above" label={o.layout ? 'Change the arrangement' : 'Arrange the clothes'} onPress={() => setArranging(true)} />
+            {o.layout && !photo && !o.photoId && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => set({ layout: null })} style={{ alignSelf: 'center' }}><Txt size={14} w={600} color={C.accent}>Use the simple collage</Txt></Pressable>}
+          </View>
+        )}
         <Field label="Clothes">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {o.clothingIds.map((c) => clothingById.get(c)).filter((c) => !!c).map((c) => (
@@ -79,6 +93,7 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
       <View style={{ padding: 14, paddingBottom: bottom + 14, borderTopWidth: 1, borderTopColor: C.line }}>
         <Button disabled={busy || !ready} label={busy ? 'Saving…' : ready ? (left > 1 ? 'Save and next' : 'Save') : 'Add clothes or a photo'} onPress={save} />
       </View>
+      <CanvasScreen open={arranging} clothes={pictured} layout={o.layout} onClose={() => setArranging(false)} onDone={arranged} />
       <ClothesPicker open={picker} value={o.clothingIds} onClose={() => setPicker(false)} onDone={(clothingIds) => set({ clothingIds })} />
     </KeyboardAvoidingView>
   );

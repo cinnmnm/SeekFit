@@ -6,7 +6,8 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data/store.tsx';
 import { photoUri, type Size } from '../lib/photos.ts';
-import type { Outfit } from '../lib/types.ts';
+import { fitLayout, heightOf, OUTFIT_SHAPE, PIECE_SHAPE } from '../lib/canvas.ts';
+import type { Outfit, Piece } from '../lib/types.ts';
 
 export const C = { bg: '#F7F6F3', card: '#FFFFFF', tile: '#EFEDE8', ink: '#172226', soft: '#667075', faint: '#A3AAAC', line: '#E2DFD8', accent: '#7B2D4B', accentSoft: '#F3E4EA', danger: '#B3261E' };
 export const serif = 'Fraunces_600SemiBold';
@@ -23,20 +24,35 @@ export const Title = ({ children, size = 28, style }: { children: ReactNode; siz
 );
 
 /** The shape of phone camera photos (3:4, the Galaxy A56 default), so they fill their frame exactly. */
-export const RATIO = 3 / 4;
+export const RATIO = PIECE_SHAPE;
 
 /** The shape of outfit miniatures: tall, like a photo of a standing person. */
-export const OUTFIT_RATIO = 1430 / 3614;
+export const OUTFIT_RATIO = OUTFIT_SHAPE;
 
 /** Shows the whole photo. One with another shape gets a margin, unless it is told to fill its frame. */
 export const Photo = ({ id, size = 'thumb', style, fill }: { id: string | null; size?: Size; style?: any; fill?: boolean }) =>
   id ? <Image source={{ uri: photoUri(id, size) }} style={[{ backgroundColor: C.tile }, style]} contentFit={fill ? 'cover' : 'contain'} transition={120} recyclingKey={id} />
     : <View style={[{ backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' }, style]}><Icon name="hanger" color={C.faint} size={28} /></View>;
 
-/** The outfit's own photo, or a collage of its clothes. In a tall frame the photo fills it and the clothes are stacked. */
+/** Where a piece lies on the canvas. */
+export const pieceStyle = (p: Piece): ViewStyle => ({
+  position: 'absolute', left: `${(p.x - p.w / 2) * 100}%`, top: `${(p.y - heightOf(p.w) / 2) * 100}%`, width: `${p.w * 100}%`, aspectRatio: RATIO, transform: [{ rotate: `${p.r}deg` }],
+});
+
+/** The outfit's own photo, its arrangement on the canvas, or a collage of its clothes. In a tall frame the photo fills it and the clothes are stacked. */
 export function Cover({ outfit, style, size = 'thumb', tall, back = C.tile }: { outfit: Outfit; style?: any; size?: Size; tall?: boolean; /** The colour around the clothes, also where the background of a photo was removed. */ back?: string }) {
   const { clothingById } = useStore();
   if (outfit.photoId) return <Photo id={outfit.photoId} size={size} style={[{ backgroundColor: back }, style]} fill={tall} />;
+  if (outfit.layout) {
+    const clothes = outfit.clothingIds.map((id) => clothingById.get(id)).filter((c) => !!c?.photoId).map((c) => c!);
+    if (clothes.length) return (
+      <View style={[{ backgroundColor: back, alignItems: 'center', overflow: 'hidden' }, style]}>
+        <View style={{ height: '100%', aspectRatio: OUTFIT_RATIO }}>
+          {fitLayout(outfit.layout, clothes).map((p) => <Photo key={p.id} id={clothingById.get(p.id)!.photoId} size={size} style={[pieceStyle(p), { backgroundColor: 'transparent' }]} />)}
+        </View>
+      </View>
+    );
+  }
   const pieces = outfit.clothingIds.map((id) => clothingById.get(id)).filter((c) => c?.photoId).slice(0, 4);
   const n = pieces.length;
   if (!n) return <Photo id={null} style={style} />;
