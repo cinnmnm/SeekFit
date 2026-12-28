@@ -3,10 +3,13 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert, Linking } from 'react-native';
 import { addDays, today } from '../lib/dates.ts';
-import { planReminders, REMINDER, type Reminder } from '../lib/reminder.ts';
-import { showError, useSetting, useStore } from './store.tsx';
+import { planReminders, REMINDER, REMINDER_TIME, USUAL_TIME, type Reminder } from '../lib/reminder.ts';
+import { showError, useStore } from './store.tsx';
 
 const CHANNEL = 'evening';
+
+// Otherwise a reminder would be lost while the app is open.
+Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
 
 const schedule = async (list: Reminder[]) => {
   await Notifications.cancelAllScheduledNotificationsAsync();
@@ -23,19 +26,19 @@ const allowed = async () => {
   return true;
 };
 
-/** The time of the evening reminder, or an empty text when it is off. The permission is asked for only when it is turned on. */
+/** The evening reminder and its time. The permission is asked for only when it is turned on. */
 export function useReminder() {
-  const [time, setTime] = useSetting(REMINDER, '');
-  const choose = useCallback(async (next: string) => {
-    let ok = !next;
+  const { settings, change } = useStore();
+  const on = !!settings[REMINDER];
+  const time = settings[REMINDER] || settings[REMINDER_TIME] || USUAL_TIME;
+  const save = useCallback((next: string, active: boolean) => change(async (r) => { await r.setSetting(REMINDER_TIME, next); await r.setSetting(REMINDER, active ? next : ''); }), [change]);
+  const turn = useCallback(async (active: boolean) => {
+    let ok = !active;
     try { ok ||= await allowed(); } catch (e) { return showError(e); }
-    if (!ok) {
-      Alert.alert('Notifications are not allowed', 'Allow them for SeekFit in the phone settings, then turn the reminder on again.', [{ text: 'Not now', style: 'cancel' }, { text: 'Open settings', onPress: () => void Linking.openSettings() }]);
-      return;
-    }
-    setTime(next);
-  }, [setTime]);
-  return { time, choose };
+    if (ok) return void save(time, active);
+    Alert.alert('Notifications are not allowed', 'Allow them for SeekFit in the phone settings, then turn the reminder on again.', [{ text: 'Not now', style: 'cancel' }, { text: 'Open settings', onPress: () => void Linking.openSettings() }]);
+  }, [save, time]);
+  return { on, time, turn, setTime: (t: string) => void save(t, true) };
 }
 
 /** Keeps the scheduled reminders in step with the calendar, and opens the right day when one is tapped. */

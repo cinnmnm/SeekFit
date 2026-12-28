@@ -14,7 +14,7 @@ An Android app for your wardrobe: keep photos of your clothes, combine them into
 - **Calendar**: outfits and weather for each day, with notes and more than one outfit a day
 - **Weather switch**: when you plan a day, show only outfits that match its weather
 - **Laundry**: choose what goes in the laundry after a day, and make everything available again at once
-- **Evening reminder**: asks for the outfit you have not added yet; off until you turn it on
+- **Evening reminder**: asks for the outfit you have not added yet, at the time you choose; off until you turn it on
 - **Statistics**: times worn, last worn, cost per wear, and clothes you have not worn
 - **Background removal**: tap a piece of clothing to cut it out, on the phone itself, and fix it with a hard or soft brush
 - **Colour adjustment**: brightness, contrast, highlights, shadows, saturation, warmth and tint, which can be changed again later

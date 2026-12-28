@@ -50,7 +50,14 @@
           "color": "#7B2D4B"
         }
       ],
-      "./plugins/with-signing"
+      "./plugins/with-signing",
+      [
+        "@react-native-community/datetimepicker",
+        { "android": { "timePicker": {
+          "headerBackground": { "light": "#7B2D4B" },
+          "numbersSelectorColor": { "light": "#7B2D4B" }
+        } } }
+      ]
     ],
     "scheme": "seekfit",
     "platforms": [
