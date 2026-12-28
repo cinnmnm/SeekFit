@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import expo.modules.kotlin.AppContext
@@ -65,6 +66,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
   private val inverse = Matrix()
   private var fitted = false
   private val density = resources.displayMetrics.density
+  /** The brush paints half a centimetre above the finger, which would hide it otherwise. */
+  private val above = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_MM, 5f, resources.displayMetrics)
   private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
   private val smooth = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -209,8 +212,10 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
     val r = RectF(0f, 0f, p.width.toFloat(), p.height.toFloat())
     matrix.mapRect(r)
     val m = EDGE * density
+    // Room for the finger below the photo's lower edge.
+    val foot = max(m, above + 4 * density)
     val dx = if (r.width() <= width - 2 * m) width / 2f - r.centerX() else if (r.left > m) m - r.left else if (r.right < width - m) width - m - r.right else 0f
-    val dy = if (r.height() <= height - 2 * m) height / 2f - r.centerY() else if (r.top > m) m - r.top else if (r.bottom < height - m) height - m - r.bottom else 0f
+    val dy = if (r.height() <= height - 2 * m) height / 2f - r.centerY() else if (r.top > m) m - r.top else if (r.bottom < height - foot) height - foot - r.bottom else 0f
     matrix.postTranslate(dx, dy)
     invalidate()
   }
@@ -257,7 +262,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         startX = cx
         startY = cy
         if (brush) {
-          val (x, y) = toPhoto(cx, cy)
+          val (x, y) = toPhoto(cx, cy - above)
           under = if (soft) mask?.copy(Bitmap.Config.ALPHA_8, false) else null
           line = Stroke(mutableListOf(x, y), brushSize * density / scaleNow(), keep, soft).also { paint(it.path(), it) }
         }
@@ -272,8 +277,8 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
         val l = line
         if (l != null) {
           val from = l.points.size - 2
-          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h)).let { l.add(it[0], it[1]) }
-          toPhoto(cx, cy).let { l.add(it[0], it[1]) }
+          for (h in 0 until e.historySize) toPhoto(e.getHistoricalX(h), e.getHistoricalY(h) - above).let { l.add(it[0], it[1]) }
+          toPhoto(cx, cy - above).let { l.add(it[0], it[1]) }
           // Only the new piece, so that long strokes stay quick.
           if (l.points.size > from + 2) { if (l.soft) repaint(l, from) else paint(l.path(from), l) }
         } else if (moved || fingers > 1) {
@@ -330,7 +335,7 @@ class CutoutView(context: Context, appContext: AppContext) : ExpoView(context, a
       dot.style = Paint.Style.STROKE
       dot.strokeWidth = 2 * density
       // Never smaller than can be seen.
-      canvas.drawCircle(lastX, lastY, max(brushSize / 2, 3f) * density, dot)
+      canvas.drawCircle(lastX, lastY - above, max(brushSize / 2, 3f) * density, dot)
       dot.style = Paint.Style.FILL
     }
   }

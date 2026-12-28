@@ -35,8 +35,8 @@ const brushAt = (place: number) => MAX_BRUSH ** place;
 const HINTS = {
   tapKeep: 'Tap what you want to keep, and any missing parts.',
   tapRemove: 'Tap anything that does not belong to it.',
-  brushKeep: 'Paint over what should come back.',
-  brushRemove: 'Paint over what should go away.',
+  brushKeep: 'Paint what should come back, just above your finger.',
+  brushRemove: 'Paint what should go away, just above your finger.',
 };
 
 function Cutout({ uri, work, ratio, onClose, onDone, back }: Props & { back: RefObject<() => void> }) {
