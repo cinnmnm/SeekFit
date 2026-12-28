@@ -190,6 +190,11 @@ export function ToastBar() {
   );
 }
 
+/** A highlighted remark. */
+export const Note = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
+  <View style={{ flexDirection: 'row', gap: 12, backgroundColor: C.accentSoft, borderRadius: 14, padding: 14 }}><Icon name={icon} color={C.accent} /><Txt size={14} style={{ flex: 1 }}>{children}</Txt></View>
+);
+
 const S = StyleSheet.create({
   button: { minHeight: 48, borderRadius: 24, paddingHorizontal: 22, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

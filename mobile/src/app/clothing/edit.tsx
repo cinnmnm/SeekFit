@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { usePhotoRoom } from '../../data/cloud.tsx';
 import { useStore } from '../../data/store.tsx';
 import { CATEGORIES, MATERIALS, SIZES } from '../../lib/catalog.ts';
 import { photoUri, savePhoto, type NewPhoto } from '../../lib/photos.ts';
 import type { ClothingInput } from '../../lib/types.ts';
 import { CarePicker } from '../../ui/care.tsx';
 import { ColorField } from '../../ui/color-field.tsx';
-import { Button, C, Chips, Field, Header, Input, useBottomInset } from '../../ui/kit.tsx';
+import { Button, C, Chips, Field, Header, Input, Note, useBottomInset } from '../../ui/kit.tsx';
 import { PhotoField } from '../../ui/photo-field.tsx';
 import { photoQueue } from '../../ui/pick-photo.ts';
 
@@ -22,6 +23,7 @@ export default function EditClothing() {
 
 function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const { clothingById, clothes, change } = useStore();
+  const { room, check } = usePhotoRoom();
   const bottom = useBottomInset();
   const old = id ? clothingById.get(id) : undefined;
   const [c, setC] = useState<ClothingInput>(old ?? blank);
@@ -39,6 +41,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
+      if (photo) await check(id, photo);
       const photoId = photo ? await savePhoto(r, photo) : c.photoId;
       return r.saveClothing({ ...c, photoId, price: amount }, id);
     });
@@ -50,6 +53,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit clothes' : photoQueue.total > 1 ? `New clothes, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New clothes'} onBack={() => { photoQueue.uris = []; router.back(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
+        {room && room.used >= room.limit && <Note icon="image-off-outline">{`All ${room.limit} photos your account has room for are in use, so no new ones can be added. For more room, contact Ania.`}</Note>}
         <PhotoField label="Photo" photo={photo} photoId={c.photoId} onChange={setPhoto} />
         <Field label="Category"><Chips single options={CATEGORIES} own="Other" value={c.category ? [c.category] : []} onChange={([v]) => set({ category: v ?? '' })} /></Field>
         <Field label="Name" hint="optional"><Input value={c.name} onChangeText={(name) => set({ name })} placeholder="For example, blue linen shirt" maxLength={60} /></Field>

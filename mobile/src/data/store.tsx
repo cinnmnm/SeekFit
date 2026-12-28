@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
 import { COLORS } from '../lib/catalog.ts';
+import { NoRoom } from '../lib/cloud.ts';
 import { today } from '../lib/dates.ts';
 import { noClothingFilter, noOutfitFilter, type ClothingFilter, type OutfitFilter, type Sort } from '../lib/filters.ts';
 import { refreshWeather } from '../lib/forecast.ts';
@@ -31,7 +32,7 @@ type Store = {
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
-export const showError = (e: unknown) => Alert.alert('Something went wrong', e instanceof Error ? e.message : String(e));
+export const showError = (e: unknown) => Alert.alert(e instanceof NoRoom ? 'No room for more photos' : 'Something went wrong', e instanceof Error ? e.message : String(e));
 
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
   const db = useSQLiteContext();

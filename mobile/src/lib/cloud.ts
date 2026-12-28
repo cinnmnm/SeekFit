@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import type { Repo, Snapshot } from '../data/repo.ts';
+import type { NewPhoto } from './photos.ts';
 
 export type Session = { token: string; id: string; email: string };
 export type BackupInfo = { id: string; created: string; clothes: number; outfits: number };
@@ -15,9 +16,15 @@ export type Files = {
 /** The session is over: the account was opened on another phone, or its password was changed. */
 export class SignedOut extends Error {}
 export class Offline extends Error {}
+/** The account has no room for the photos of an item. */
+export class NoRoom extends Error {
+  constructor(limit: number) { super(`Your account has room for ${limit} photos, and there is not enough left for this one. Nothing was saved.\n\nFor more room, contact Ania. Deleting items you no longer need also makes room.`); }
+}
 
 /** Settings with this prefix describe this phone's backup and are never part of one. */
-export const LAST = 'cloud.last', OWNER = 'cloud.owner';
+export const LAST = 'cloud.last', OWNER = 'cloud.owner', LIMIT = 'cloud.limit';
+/** Used until the server has said how many photos the account may keep. */
+export const USUAL_LIMIT = 2000;
 type Last = { owner: string; hash: string; id: string; at: string };
 
 /** Backups sent by version 2.3.0 and older can be empty. A new mark makes every phone send its wardrobe once more. */
@@ -35,6 +42,15 @@ export const photosIn = (s: Snapshot) => {
   const sources = new Map(s.tables.photo.map((p) => [p.id, [p.source_id, p.plain_id]]));
   const used = [...s.tables.clothing, ...s.tables.outfit].filter((r) => r.photo_id && !r.deleted_at).map((r) => r.photo_id);
   return [...new Set([...used, ...used.flatMap((id) => sources.get(id) ?? []).filter(Boolean)].map(String))];
+};
+
+/** How many photos an account would hold after an item gets this photo. A cut-out or changed colours keep the earlier versions as well. */
+export const photosWith = (s: Snapshot, itemId: string | undefined, { source, plain }: Pick<NewPhoto, 'source' | 'plain'>) => {
+  const others = (rows: Snapshot['tables']['clothing']) => rows.filter((r) => r.id !== itemId);
+  const ids = new Set(photosIn({ ...s, tables: { ...s.tables, clothing: others(s.tables.clothing), outfit: others(s.tables.outfit) } }));
+  let fresh = 1;
+  for (const r of [source, plain]) if (r) { if ('id' in r) ids.add(r.id); else fresh++; }
+  return ids.size + fresh;
 };
 
 /** The wardrobe without anything that was deleted, so that it does not stay on the server. */
@@ -108,6 +124,9 @@ export const createCloud = (base: string, files: Files) => {
     async backUp(s: Session, repo: Repo, onProgress: (photosLeft: number) => void = () => {}): Promise<string> {
       // Without a valid session the server would answer as if the account were empty.
       await call('POST', '/api/collections/users/auth-refresh', {}, s.token);
+      // An older server does not know this address. The usual limit then stays.
+      const room = await call('GET', '/api/seekfit/room', null, s.token).catch((e) => { if (e instanceof Offline || e instanceof SignedOut) throw e; return null; });
+      if (room && String(room.limit) !== (await repo.getSetting(LIMIT))) await repo.setSetting(LIMIT, String(room.limit));
       const all = await repo.snapshot(), snapshot = withoutDeleted(all);
       const text = JSON.stringify(snapshot), now = FORMAT + hash(text);
       let last: Last | null = JSON.parse((await repo.getSetting(LAST)) ?? 'null');
@@ -122,6 +141,12 @@ export const createCloud = (base: string, files: Files) => {
         await repo.setSetting(LAST, JSON.stringify(last));
       }
       const there = await remotePhotos(s);
+      // Only photos this phone knows and no longer needs. Others may belong to a wardrobe that was replaced by choice. They go first, to make room for the new ones.
+      const needed = new Set(photosIn(snapshot));
+      for (const { id } of all.tables.photo) {
+        const old = needed.has(String(id)) ? undefined : there.get(String(id));
+        if (old) try { await call('DELETE', `/api/collections/photos/records/${old.id}`, null, s.token); } catch (e) { if (e instanceof Offline || e instanceof SignedOut) throw e; }
+      }
       const todo = photosIn(snapshot).filter((p) => !there.has(p) && files.has(p));
       for (const [i, p] of todo.entries()) {
         onProgress(todo.length - i);
@@ -130,12 +155,6 @@ export const createCloud = (base: string, files: Files) => {
         f.append('key', p);
         f.append('file', files.photoPart(p) as Blob);
         await call('POST', '/api/collections/photos/records', f, s.token);
-      }
-      // Only photos this phone knows and no longer needs. Others may belong to a wardrobe that was replaced by choice.
-      const needed = new Set(photosIn(snapshot));
-      for (const { id } of all.tables.photo) {
-        const old = needed.has(String(id)) ? undefined : there.get(String(id));
-        if (old) try { await call('DELETE', `/api/collections/photos/records/${old.id}`, null, s.token); } catch (e) { if (e instanceof Offline || e instanceof SignedOut) throw e; }
       }
       onProgress(0);
       return last.at;

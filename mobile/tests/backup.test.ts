@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createRepo, type Db } from '../src/data/repo.ts';
-import { createCloud, SignedOut, type Session } from '../src/lib/cloud.ts';
+import { createCloud, LIMIT, photosWith, SignedOut, type Session } from '../src/lib/cloud.ts';
 
 const pb = process.env.POCKETBASE;
 const skip = !pb && 'POCKETBASE is not set';
@@ -77,6 +77,25 @@ test('moving to a new phone brings everything along', { skip }, async () => {
   await old.repo.deleteClothing(second);
   await old.cloud.backUp(a, old.repo);
 
+  // A full account still takes a photo that replaces another one.
+  execFileSync(pb!, ['limit', email, '2', ...flags]);
+  const hat = (await old.repo.clothes()).find((c) => c.name === 'Hat')!;
+  old.photos.set('ph4', new Uint8Array(png)); await old.repo.addPhoto('ph4', 1, 1);
+  await old.repo.saveClothing({ ...hat, photoId: 'ph4' }, hat.id);
+  await old.cloud.backUp(a, old.repo);
+  assert.deepEqual(await onServer(), ['ph1', 'ph4']);
+  assert.equal(await old.repo.getSetting(LIMIT), '2');
+  const now = await old.repo.snapshot(), plain = { source: null, plain: null };
+  assert.equal(photosWith(now, hat.id, plain), 2, 'a new photo for the hat');
+  assert.equal(photosWith(now, undefined, plain), 3, 'a new item');
+  assert.equal(photosWith(now, hat.id, { source: { id: 'ph4' }, plain: null }), 3, 'a cut-out keeps the original');
+  assert.equal(photosWith(now, undefined, { source: { uri: 'x' }, plain: { uri: 'y' } }), 5);
+  const extra = await old.add('One too many', 'ph5');
+  await assert.rejects(old.cloud.backUp(a, old.repo), /contact Ania/);
+  await old.repo.deleteClothing(extra);
+  execFileSync(pb!, ['limit', email, '2000', ...flags]);
+  await old.cloud.backUp(a, old.repo);
+
   await assert.rejects(fresh.cloud.peek(email, 'wrong password'), /not correct/);
   const last = await fresh.cloud.peek(email, password);
   assert.equal(last!.clothes, 2);
@@ -86,7 +105,7 @@ test('moving to a new phone brings everything along', { skip }, async () => {
   await fresh.add('Unwanted');
   assert.equal(await fresh.cloud.restore(b, fresh.repo), 0);
   assert.deepEqual(await fresh.repo.clothes(), await old.repo.clothes());
-  assert.deepEqual([...fresh.photos.keys()].sort(), ['ph1', 'ph3']);
+  assert.deepEqual([...fresh.photos.keys()].sort(), ['ph1', 'ph4']);
   assert.deepEqual(Buffer.from(fresh.photos.get('ph1')!), png);
 
   await old.add('Too late');

@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { usePhotoRoom } from '../../data/cloud.tsx';
 import { useStore } from '../../data/store.tsx';
 import { OCCASIONS, STYLES, TEMPERATURES, WEATHERS } from '../../lib/catalog.ts';
 import { savePhoto, type NewPhoto } from '../../lib/photos.ts';
 import type { OutfitInput } from '../../lib/types.ts';
 import { CanvasScreen } from '../../ui/canvas.tsx';
 import { ClothesPicker } from '../../ui/clothes-picker.tsx';
-import { Button, C, Chips, Cover, Field, Header, Icon, Input, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
+import { Button, C, Chips, Cover, Field, Header, Icon, Input, Note, OUTFIT_RATIO, Photo, RATIO, Txt, useBottomInset } from '../../ui/kit.tsx';
 import { PhotoField } from '../../ui/photo-field.tsx';
 import { photoQueue } from '../../ui/pick-photo.ts';
 import { TEMP_HINTS } from '../../ui/wardrobe-filters.tsx';
@@ -25,6 +26,7 @@ export default function EditOutfit() {
 function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
   const { id, copy, date } = useLocalSearchParams<{ id?: string; copy?: string; date?: string }>();
   const { outfitById, clothingById, outfits, change } = useStore();
+  const { room, check } = usePhotoRoom();
   const bottom = useBottomInset();
   const source = outfitById.get(id ?? copy ?? '');
   const [o, setO] = useState<OutfitInput>(source ? (copy ? { ...source, photoId: null, name: source.name && `${source.name} copy` } : source) : blank);
@@ -46,6 +48,7 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
+      if (photo) await check(id, photo);
       const photoId = photo ? await savePhoto(r, photo) : o.photoId;
       const key = await r.saveOutfit({ ...o, photoId }, id);
       if (date) await r.addEntry(date, key);
@@ -60,6 +63,7 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
       <Header title={id ? 'Edit outfit' : series && photoQueue.total > 1 ? `New outfit, ${photoQueue.total - left + 1} of ${photoQueue.total}` : 'New outfit'} onBack={router.back} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 26 }}>
+        {room && room.used >= room.limit && <Note icon="image-off-outline">{`All ${room.limit} photos your account has room for are in use, so no new ones can be added. For more room, contact Ania.`}</Note>}
         <PhotoField label="Outfit photo" ratio={OUTFIT_RATIO} photo={photo} photoId={o.photoId} onChange={setPhoto} onRemove={() => { setPhoto(null); set({ photoId: null }); }}>
           <Cover outfit={preview} size="full" style={{ width: '100%', aspectRatio: RATIO, borderRadius: 18 }} />
         </PhotoField>

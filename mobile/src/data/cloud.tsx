@@ -3,8 +3,8 @@ import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { createCloud, LAST, Offline, OWNER, SignedOut, type Cloud, type Files, type Session } from '../lib/cloud.ts';
-import { photoUri, savePhotoFrom } from '../lib/photos.ts';
+import { createCloud, LAST, LIMIT, NoRoom, Offline, OWNER, photosIn, photosWith, SignedOut, USUAL_LIMIT, type Cloud, type Files, type Session } from '../lib/cloud.ts';
+import { photoUri, savePhotoFrom, type NewPhoto } from '../lib/photos.ts';
 import { useStore } from './store.tsx';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER ?? 'https://seekfit.duckdns.org';
@@ -104,4 +104,24 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   const saved = settings[LAST];
   const lastBackup = doneAt ?? ((saved && JSON.parse(saved)?.at) || null);
   return <CloudCtx.Provider value={{ cloud, session, status, ended, lastBackup, start, signOut, backUpNow }}>{children}</CloudCtx.Provider>;
+}
+
+/** Room for photos in the account. Without an account there is no limit. Null until it is known. */
+export function usePhotoRoom() {
+  const { session, status } = useCloud();
+  const { repo, version } = useStore();
+  const [room, setRoom] = useState<{ used: number; limit: number } | null>(null);
+  const read = useCallback(async () => ({ all: await repo.snapshot(), limit: Number(await repo.getSetting(LIMIT)) || USUAL_LIMIT }), [repo]);
+  useEffect(() => {
+    let live = true;
+    if (session) read().then(({ all, limit }) => { if (live) setRoom({ used: photosIn(all).length, limit }); }, () => {}); else setRoom(null);
+    return () => { live = false; };
+  }, [session, version, status, read]); // the status changes after a backup, which also asks for the limit
+  /** Stops with NoRoom if this photo does not fit. An item that needs no more photos than before is always fine. */
+  const check = useCallback(async (itemId: string | undefined, photo: NewPhoto) => {
+    if (!session) return;
+    const { all, limit } = await read(), after = photosWith(all, itemId, photo);
+    if (after > limit && after > photosIn(all).length) throw new NoRoom(limit);
+  }, [session, read]);
+  return { room, check };
 }

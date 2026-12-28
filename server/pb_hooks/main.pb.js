@@ -38,6 +38,19 @@ routerAdd('POST', '/api/seekfit/peek', (e) => {
   return e.json(200, { backup: last ? { id: last.id, created: last.getString('created'), clothes: last.getInt('clothes'), outfits: last.getInt('outfits') } : null });
 });
 
+/** Tells the app how many photos this account may keep. */
+routerAdd('GET', '/api/seekfit/room', (e) => e.json(200, { limit: require(`${__hooks}/limit.js`).of(e.auth) }), $apis.requireAuth('users'));
+
+/** Refuses photos above the limit. */
+onRecordCreateRequest((e) => {
+  const id = e.record.getString('owner');
+  if (!e.hasSuperuserAuth() && e.auth && e.auth.id === id) {
+    const limit = require(`${__hooks}/limit.js`).of(e.auth);
+    if (e.app.countRecords('photos', $dbx.hashExp({ owner: id })) >= limit) throw new BadRequestError(`All ${limit} photos your account has room for are in use. For more room, contact Ania.`);
+  }
+  e.next();
+}, 'photos');
+
 /** Keeps the last 3 backups, and the last one of each of the 14 most recent days with a backup. */
 onRecordAfterCreateSuccess((e) => {
   const all = e.app.findRecordsByFilter('backups', 'owner = {:id}', '-created,-@rowid', 500, 0, { id: e.record.getString('owner') });
@@ -61,6 +74,24 @@ $app.rootCmd.addCommand(new Command({
     r.set('code', code);
     $app.save(r);
     console.log(code.slice(0, 5) + '-' + code.slice(5));
+  },
+}));
+
+/** "pocketbase limit someone@example.org 3000" gives an account another number of photos. Without a number it shows how full the account is. */
+$app.rootCmd.addCommand(new Command({
+  use: 'limit',
+  short: 'Shows or changes how many photos an account may keep',
+  run: (_, args) => {
+    const { of } = require(`${__hooks}/limit.js`);
+    const email = String(args[0] || '').trim().toLowerCase();
+    const user = $app.findAllRecords('users').find((u) => u.email().toLowerCase() === email);
+    if (!user) { console.log(email ? 'There is no account with this address.' : 'Give the e-mail address of the account.'); $os.exit(1); }
+    if (args[1] !== undefined) {
+      if (!/^[1-9][0-9]{0,5}$/.test(args[1])) { console.log('Give the number of photos, for example 3000.'); $os.exit(1); }
+      user.set('photo_limit', Number(args[1]));
+      $app.save(user);
+    }
+    console.log(`${$app.countRecords('photos', $dbx.hashExp({ owner: user.id }))} of ${of(user)} photos in use.`);
   },
 }));
 

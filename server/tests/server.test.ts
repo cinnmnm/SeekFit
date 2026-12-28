@@ -93,6 +93,27 @@ test('a phone can remove its own photos, and nobody else\'s', async () => {
   const remove = (token?: string) => fetch(`${base}/api/collections/photos/records/${mine}`, { method: 'DELETE', headers: token ? { Authorization: token } : {} }).then((r) => r.status);
   assert.deepEqual([await remove(), await remove(bob.token), await remove(ann.token)], [404, 404, 204]);
 });
+test('an account holds a limited number of photos', async () => {
+  const limit = (...a: string[]) => { try { return cli('limit', ...a).trim(); } catch (e) { return `failed: ${(e as { stdout: string }).stdout}`; } };
+  const room = async (t?: string) => { const r = await call('/api/seekfit/room', undefined, t); return r.status === 200 ? r.json.limit : r.status; };
+  assert.deepEqual([await room(), await room(ann.token)], [401, 2000]);
+  assert.match(limit('ann@example.com'), /1 of 2000 photos in use/);
+  assert.match(limit('nobody@example.com', '5'), /^failed: .*no account/);
+  assert.match(limit('ann@example.com', 'many'), /^failed/);
+  assert.match(limit('ann@example.com', '2'), /1 of 2 photos in use/);
+  assert.equal(await room(ann.token), 2);
+  await fetch(`${base}/api/collections/users/records/${ann.id}`, { method: 'PATCH', headers: { Authorization: ann.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ photo_limit: 9000 }) });
+  assert.equal(await room(ann.token), 2, 'nobody can change their own limit');
+  const second = await photo(ann.token, ann.id, 'fits');
+  assert.equal(second.status, 200);
+  const refused = await photo(ann.token, ann.id, 'too many');
+  assert.equal(refused.status, 400);
+  assert.match(refused.json.message, /All 2 photos .* contact Ania/);
+  assert.equal((await photo(bob.token, bob.id, 'other account')).status, 200);
+  for (const [who, id] of [[ann, second.json.id]] as const) assert.equal((await fetch(`${base}/api/collections/photos/records/${id}`, { method: 'DELETE', headers: { Authorization: who.token } })).status, 204);
+  assert.equal((await photo(ann.token, ann.id, 'fits again')).status, 200);
+  limit('ann@example.com', '2000');
+});
 test('old backups are cleared, the newest stay', async () => {
   let last = '';
   for (let i = 0; i < 6; i++) last = (await upload('backups', ann.token, ann.id, { clothes: String(i), outfits: '0' }, 'application/gzip')).json.id;
@@ -124,5 +145,5 @@ test('deleting an account deletes everything in it', async () => {
   const r = await fetch(`${base}/api/collections/users/records/${ann.id}`, { method: 'DELETE', headers: { Authorization: ann.token } });
   assert.equal(r.status, 204);
   assert.equal((await signIn('ann@example.com')).status, 400);
-  assert.equal((await call('/api/collections/photos/records', undefined, bob.token)).json.totalItems, 1);
+  assert.equal((await call('/api/collections/photos/records', undefined, bob.token)).json.totalItems, 2);
 });

@@ -1,15 +1,12 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, ScrollView, View } from 'react-native';
-import { useCloud } from '../data/cloud.tsx';
+import { usePhotoRoom, useCloud } from '../data/cloud.tsx';
 import { showError, useStore } from '../data/store.tsx';
 import { LAST, OWNER, type BackupInfo, type Session } from '../lib/cloud.ts';
 import { momentText } from '../lib/dates.ts';
-import { Button, C, Chips, Field, Header, Icon, IconButton, Input, Txt, useBottomInset, type IconName } from '../ui/kit.tsx';
+import { Button, C, Chips, Field, Header, Icon, IconButton, Input, Note, Txt, useBottomInset, type IconName } from '../ui/kit.tsx';
 
-const Note = ({ icon, children }: { icon: IconName; children: ReactNode }) => (
-  <View style={{ flexDirection: 'row', gap: 12, backgroundColor: C.accentSoft, borderRadius: 14, padding: 14 }}><Icon name={icon} color={C.accent} /><Txt size={14} style={{ flex: 1 }}>{children}</Txt></View>
-);
 const Password = ({ label, value, onChange, fresh }: { label: string; value: string; onChange: (t: string) => void; fresh?: boolean }) => {
   const [shown, setShown] = useState(false);
   return (
@@ -124,6 +121,7 @@ function SignedIn({ session }: { session: Session }) {
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const run = async (work: () => Promise<void>) => { setBusy(true); try { await work(); } catch (e) { showError(e); } setBusy(false); };
+  const { room } = usePhotoRoom();
   const { icon, title, text } = backupText(status, lastBackup);
   return (
     <>
@@ -132,6 +130,7 @@ function SignedIn({ session }: { session: Session }) {
         <Button kind="plain" label="Back up now" disabled={status.kind === 'busy'} onPress={() => void backUpNow()} />
       </View>
       <Field label="Signed in as"><Txt>{session.email}</Txt></Field>
+      {room && <Field label="Photos"><Txt>{`${room.used} of ${room.limit} used`}</Txt><Txt size={13} color={C.soft}>A cut-out or changed colours also keep the original. For more room, contact Ania.</Txt></Field>}
       <Txt size={14} color={C.soft}>You can be signed in on one phone only. To move to a new phone, wait until everything is backed up here, then sign in there.</Txt>
       {changing ? (
         <>
