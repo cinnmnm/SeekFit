@@ -32,7 +32,7 @@ asks for a new one. Their backups stay.
 
 ## Room for photos
 
-An account may keep 2000 photos. The app says so when it is full, and tells people to contact Ania. Change the name in `pb_hooks/main.pb.js` and `mobile/src` if you run your own server.
+An account may keep 2000 photos. The hidden originals of cut-outs do not count, so the server accepts up to three files for each photo. The app says so when it is full, and tells people to contact Ania. Change the name in `pb_hooks/main.pb.js` and `mobile/src` if you run your own server.
 
 ```sh
 sudo seekfit limit someone@example.org        # how full the account is

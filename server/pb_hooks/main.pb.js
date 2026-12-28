@@ -45,8 +45,8 @@ routerAdd('GET', '/api/seekfit/room', (e) => e.json(200, { limit: require(`${__h
 onRecordCreateRequest((e) => {
   const id = e.record.getString('owner');
   if (!e.hasSuperuserAuth() && e.auth && e.auth.id === id) {
-    const limit = require(`${__hooks}/limit.js`).of(e.auth);
-    if (e.app.countRecords('photos', $dbx.hashExp({ owner: id })) >= limit) throw new BadRequestError(`All ${limit} photos your account has room for are in use. For more room, contact Ania.`);
+    const { of, files } = require(`${__hooks}/limit.js`);
+    if (e.app.countRecords('photos', $dbx.hashExp({ owner: id })) >= files(e.auth)) throw new BadRequestError(`The ${of(e.auth)} photos your account has room for are in use. For more room, contact Ania.`);
   }
   e.next();
 }, 'photos');
@@ -82,7 +82,7 @@ $app.rootCmd.addCommand(new Command({
   use: 'limit',
   short: 'Shows or changes how many photos an account may keep',
   run: (_, args) => {
-    const { of } = require(`${__hooks}/limit.js`);
+    const { of, files } = require(`${__hooks}/limit.js`);
     const email = String(args[0] || '').trim().toLowerCase();
     const user = $app.findAllRecords('users').find((u) => u.email().toLowerCase() === email);
     if (!user) { console.log(email ? 'There is no account with this address.' : 'Give the e-mail address of the account.'); $os.exit(1); }
@@ -91,7 +91,7 @@ $app.rootCmd.addCommand(new Command({
       user.set('photo_limit', Number(args[1]));
       $app.save(user);
     }
-    console.log(`${$app.countRecords('photos', $dbx.hashExp({ owner: user.id }))} of ${of(user)} photos in use.`);
+    console.log(`Room for ${of(user)} photos. With the hidden originals of cut-outs, ${$app.countRecords('photos', $dbx.hashExp({ owner: user.id }))} of at most ${files(user)} files are stored.`);
   },
 }));
 

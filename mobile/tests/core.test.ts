@@ -6,7 +6,7 @@ import { createRepo, type Db } from '../src/data/repo.ts';
 import { ADJUSTMENTS, isUnchanged, parseColours, recipe, unchanged, type Adjustment } from '../src/lib/adjust.ts';
 import { arrange, dragPiece, fitLayout, parseLayout, pieceAt } from '../src/lib/canvas.ts';
 import { planReminders } from '../src/lib/reminder.ts';
-import { photosIn, withoutDeleted } from '../src/lib/cloud.ts';
+import { countPhotos, photosIn, withoutDeleted } from '../src/lib/cloud.ts';
 import { hexToHsv, hsvToHex, parseHex } from '../src/lib/color.ts';
 import { addDays, daysBetween, relativeDay, toDay, weekMonth, weekStart } from '../src/lib/dates.ts';
 import { dragCrop, fitIn, toPixels, WHOLE, type Grip } from '../src/lib/crop.ts';
@@ -275,6 +275,8 @@ test('a changed photo keeps what it was made from, also in the backup', async ()
 
   const snapshot = JSON.parse(JSON.stringify(await repo.snapshot()));
   assert.deepEqual(photosIn(snapshot).sort(), ['cut', 'plain', 'whole']);
+  assert.equal(countPhotos(snapshot), 1, 'hidden originals do not count');
+  assert.equal(countPhotos(snapshot, id), 0);
   const phone = await setup();
   await phone.repo.restoreSnapshot(snapshot);
   // Replacing it once more must also work with photos that refer to each other.
@@ -381,5 +383,6 @@ test('the evening reminder asks only for what is missing', () => {
   assert.deepEqual(plan('20:00', []).map((r) => r[0]), [25, 26], 'too late for today');
   assert.deepEqual(plan('21:00', ['2026-10-24', '2026-10-26']), [[24, 21, '2026-10-25', 'will'], [25, 21, '2026-10-25', 'did'], [26, 21, '2026-10-27', 'will']]);
   assert.deepEqual(plan('21:00', ['2026-10-24', '2026-10-25'], 1), []);
-  assert.deepEqual([plan('', []), plan('nonsense', [])], [[], []]);
+  assert.deepEqual([plan('', []), plan('nonsense', []), plan('24:00', []), plan('7:5', [])], [[], [], [], []]);
+  assert.deepEqual(plan('07:45', [], 2), [[25, 7, '2026-10-25', 'will']], 'in the morning it asks about the day ahead');
 });

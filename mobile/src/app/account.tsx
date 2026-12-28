@@ -130,7 +130,7 @@ function SignedIn({ session }: { session: Session }) {
         <Button kind="plain" label="Back up now" disabled={status.kind === 'busy'} onPress={() => void backUpNow()} />
       </View>
       <Field label="Signed in as"><Txt>{session.email}</Txt></Field>
-      {room && <Field label="Photos"><Txt>{`${room.used} of ${room.limit} used`}</Txt><Txt size={13} color={C.soft}>A cut-out or changed colours also keep the original. For more room, contact Ania.</Txt></Field>}
+      {room && <Field label="Photos"><Txt>{`${room.used} of ${room.limit} used`}</Txt><Txt size={13} color={C.soft}>Every piece or outfit with its own photo counts once. For more room, contact Ania.</Txt></Field>}
       <Txt size={14} color={C.soft}>You can be signed in on one phone only. To move to a new phone, wait until everything is backed up here, then sign in there.</Txt>
       {changing ? (
         <>

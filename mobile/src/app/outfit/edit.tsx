@@ -48,7 +48,7 @@ function Form({ series, onNext }: { series: boolean; onNext: () => void }) {
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
-      if (photo) await check(id, photo);
+      if (photo) await check(id);
       const photoId = photo ? await savePhoto(r, photo) : o.photoId;
       const key = await r.saveOutfit({ ...o, photoId }, id);
       if (date) await r.addEntry(date, key);

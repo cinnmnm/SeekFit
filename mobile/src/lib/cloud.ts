@@ -1,6 +1,5 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import type { Repo, Snapshot } from '../data/repo.ts';
-import type { NewPhoto } from './photos.ts';
 
 export type Session = { token: string; id: string; email: string };
 export type BackupInfo = { id: string; created: string; clothes: number; outfits: number };
@@ -44,14 +43,9 @@ export const photosIn = (s: Snapshot) => {
   return [...new Set([...used, ...used.flatMap((id) => sources.get(id) ?? []).filter(Boolean)].map(String))];
 };
 
-/** How many photos an account would hold after an item gets this photo. A cut-out or changed colours keep the earlier versions as well. */
-export const photosWith = (s: Snapshot, itemId: string | undefined, { source, plain }: Pick<NewPhoto, 'source' | 'plain'>) => {
-  const others = (rows: Snapshot['tables']['clothing']) => rows.filter((r) => r.id !== itemId);
-  const ids = new Set(photosIn({ ...s, tables: { ...s.tables, clothing: others(s.tables.clothing), outfit: others(s.tables.outfit) } }));
-  let fresh = 1;
-  for (const r of [source, plain]) if (r) { if ('id' in r) ids.add(r.id); else fresh++; }
-  return ids.size + fresh;
-};
+/** How many items show their own photo. The hidden originals of cut-outs and colour changes are kept too, but do not count. */
+export const countPhotos = (s: Snapshot, exceptItem?: string) =>
+  new Set([...s.tables.clothing, ...s.tables.outfit].filter((r) => r.photo_id && !r.deleted_at && r.id !== exceptItem).map((r) => r.photo_id)).size;
 
 /** The wardrobe without anything that was deleted, so that it does not stay on the server. */
 export const withoutDeleted = (s: Snapshot): Snapshot => {

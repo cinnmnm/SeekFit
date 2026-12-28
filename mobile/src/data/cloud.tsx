@@ -3,8 +3,8 @@ import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { createCloud, LAST, LIMIT, NoRoom, Offline, OWNER, photosIn, photosWith, SignedOut, USUAL_LIMIT, type Cloud, type Files, type Session } from '../lib/cloud.ts';
-import { photoUri, savePhotoFrom, type NewPhoto } from '../lib/photos.ts';
+import { countPhotos, createCloud, LAST, LIMIT, NoRoom, Offline, OWNER, SignedOut, USUAL_LIMIT, type Cloud, type Files, type Session } from '../lib/cloud.ts';
+import { photoUri, savePhotoFrom } from '../lib/photos.ts';
 import { useStore } from './store.tsx';
 
 const SERVER = process.env.EXPO_PUBLIC_SERVER ?? 'https://seekfit.duckdns.org';
@@ -114,14 +114,14 @@ export function usePhotoRoom() {
   const read = useCallback(async () => ({ all: await repo.snapshot(), limit: Number(await repo.getSetting(LIMIT)) || USUAL_LIMIT }), [repo]);
   useEffect(() => {
     let live = true;
-    if (session) read().then(({ all, limit }) => { if (live) setRoom({ used: photosIn(all).length, limit }); }, () => {}); else setRoom(null);
+    if (session) read().then(({ all, limit }) => { if (live) setRoom({ used: countPhotos(all), limit }); }, () => {}); else setRoom(null);
     return () => { live = false; };
   }, [session, version, status, read]); // the status changes after a backup, which also asks for the limit
-  /** Stops with NoRoom if this photo does not fit. An item that needs no more photos than before is always fine. */
-  const check = useCallback(async (itemId: string | undefined, photo: NewPhoto) => {
+  /** Stops with NoRoom if a new photo for this item does not fit. Replacing a photo is always fine. */
+  const check = useCallback(async (itemId: string | undefined) => {
     if (!session) return;
-    const { all, limit } = await read(), after = photosWith(all, itemId, photo);
-    if (after > limit && after > photosIn(all).length) throw new NoRoom(limit);
+    const { all, limit } = await read(), after = countPhotos(all, itemId) + 1;
+    if (after > limit && after > countPhotos(all)) throw new NoRoom(limit);
   }, [session, read]);
   return { room, check };
 }

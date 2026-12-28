@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createRepo, type Db } from '../src/data/repo.ts';
-import { createCloud, LIMIT, photosWith, SignedOut, type Session } from '../src/lib/cloud.ts';
+import { createCloud, LIMIT, SignedOut, type Session } from '../src/lib/cloud.ts';
 
 const pb = process.env.POCKETBASE;
 const skip = !pb && 'POCKETBASE is not set';
@@ -77,24 +77,23 @@ test('moving to a new phone brings everything along', { skip }, async () => {
   await old.repo.deleteClothing(second);
   await old.cloud.backUp(a, old.repo);
 
-  // A full account still takes a photo that replaces another one.
-  execFileSync(pb!, ['limit', email, '2', ...flags]);
+  // Room for 1 photo is room for 3 files, and files that are no longer needed go before new ones come.
+  execFileSync(pb!, ['limit', email, '1', ...flags]);
   const hat = (await old.repo.clothes()).find((c) => c.name === 'Hat')!;
-  old.photos.set('ph4', new Uint8Array(png)); await old.repo.addPhoto('ph4', 1, 1);
-  await old.repo.saveClothing({ ...hat, photoId: 'ph4' }, hat.id);
+  const wear = async (item: typeof hat, id: string, sourceId: string | null = null) => { old.photos.set(id, new Uint8Array(png)); await old.repo.addPhoto(id, 1, 1, { sourceId }); await old.repo.saveClothing({ ...item, photoId: id }, item.id); };
+  await wear(hat, 'cut4', 'ph3');
   await old.cloud.backUp(a, old.repo);
-  assert.deepEqual(await onServer(), ['ph1', 'ph4']);
-  assert.equal(await old.repo.getSetting(LIMIT), '2');
-  const now = await old.repo.snapshot(), plain = { source: null, plain: null };
-  assert.equal(photosWith(now, hat.id, plain), 2, 'a new photo for the hat');
-  assert.equal(photosWith(now, undefined, plain), 3, 'a new item');
-  assert.equal(photosWith(now, hat.id, { source: { id: 'ph4' }, plain: null }), 3, 'a cut-out keeps the original');
-  assert.equal(photosWith(now, undefined, { source: { uri: 'x' }, plain: { uri: 'y' } }), 5);
-  const extra = await old.add('One too many', 'ph5');
+  assert.deepEqual(await onServer(), ['cut4', 'ph1', 'ph3'], 'the original of a cut-out is kept');
+  await wear(hat, 'ph4');
+  await old.cloud.backUp(a, old.repo);
+  assert.deepEqual(await onServer(), ['ph1', 'ph4'], 'a replaced photo and its original are gone');
+  assert.equal(await old.repo.getSetting(LIMIT), '1');
+  const extra = [await old.add('Fits', 'ph5'), await old.add('One too many', 'ph6')];
   await assert.rejects(old.cloud.backUp(a, old.repo), /contact Ania/);
-  await old.repo.deleteClothing(extra);
+  for (const id of extra) await old.repo.deleteClothing(id);
   execFileSync(pb!, ['limit', email, '2000', ...flags]);
   await old.cloud.backUp(a, old.repo);
+  assert.deepEqual(await onServer(), ['ph1', 'ph4']);
 
   await assert.rejects(fresh.cloud.peek(email, 'wrong password'), /not correct/);
   const last = await fresh.cloud.peek(email, password);

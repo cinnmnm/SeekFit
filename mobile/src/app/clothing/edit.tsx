@@ -41,7 +41,7 @@ function Form({ id, onNext }: { id?: string; onNext: () => void }) {
   const save = async () => {
     setBusy(true);
     const saved = await change(async (r) => {
-      if (photo) await check(id, photo);
+      if (photo) await check(id);
       const photoId = photo ? await savePhoto(r, photo) : c.photoId;
       return r.saveClothing({ ...c, photoId, price: amount }, id);
     });
