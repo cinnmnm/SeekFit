@@ -20,6 +20,9 @@ export class Offline extends Error {}
 export const LAST = 'cloud.last', OWNER = 'cloud.owner';
 type Last = { owner: string; hash: string; id: string; at: string };
 
+/** Backups sent by version 2.3.0 and older can be empty. A new mark makes every phone send its wardrobe once more. */
+const FORMAT = '2:';
+
 /** Only used to notice changes. */
 const hash = (s: string) => {
   let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -106,7 +109,7 @@ export const createCloud = (base: string, files: Files) => {
       // Without a valid session the server would answer as if the account were empty.
       await call('POST', '/api/collections/users/auth-refresh', {}, s.token);
       const all = await repo.snapshot(), snapshot = withoutDeleted(all);
-      const text = JSON.stringify(snapshot), now = hash(text);
+      const text = JSON.stringify(snapshot), now = FORMAT + hash(text);
       let last: Last | null = JSON.parse((await repo.getSetting(LAST)) ?? 'null');
       if (last?.hash !== now || last.owner !== s.id) {
         const f = new FormData();

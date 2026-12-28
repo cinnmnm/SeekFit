@@ -17,7 +17,9 @@ const files: Files = {
     const f = new File(Paths.cache, 'backup.json.gz');
     if (f.exists) f.delete();
     f.create();
-    f.write(bytes);
+    // write() would only finish after the upload has read the file, and an empty backup would be sent.
+    f.writeSync(bytes);
+    if (f.size !== bytes.length) throw new Error('The backup could not be prepared. Is there free space on this phone?');
     return f;
   },
   save: async (url, p) => {
