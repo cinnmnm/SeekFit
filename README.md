@@ -122,6 +122,8 @@ npm test
 
 Updates install only over an app signed with the same key. `node scripts/new-signing-key.mjs` makes the permanent key once, in `SeekFit-signing` in your home folder (or the folder in `SEEKFIT_SIGNING`). Keep a copy of that folder; it never belongs in the repository. Without it, builds are signed with the public debug key.
 
+The logo is sized for phones with square icons. Set `ROUND_ICON=1` for `npx expo prebuild` to get a smaller one, for phones that cut icons into circles.
+
 Weather data by [Open-Meteo](https://open-meteo.com/).
 
 ## Credits
