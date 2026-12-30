@@ -2,16 +2,17 @@
   "expo": {
     "name": "SeekFit",
     "slug": "seekfit",
-    "version": "2.3.2",
+    "version": "2.3.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.cinnmnm.seekfit",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#172226"
+        "monochromeImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#7B2D4B"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION"
@@ -31,8 +32,8 @@
         "expo-splash-screen",
         {
           "image": "./assets/logo.png",
-          "imageWidth": 160,
-          "backgroundColor": "#F7F6F3"
+          "imageWidth": 170,
+          "backgroundColor": "#7B2D4B"
         }
       ],
       [
